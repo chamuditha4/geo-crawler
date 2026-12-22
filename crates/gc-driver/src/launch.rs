@@ -17,6 +17,7 @@ use tokio::process::{Child, Command};
 
 #[derive(Debug)]
 struct Entry {
+    port: u16,
     profile: Option<PathBuf>,
     xvfb_pid: Option<u32>,
 }
@@ -102,6 +103,7 @@ pub fn kill_all_browsers() {
         .map(|m| m.drain().collect())
         .unwrap_or_default();
     for (pid, e) in all {
+        crate::config::release_port(e.port);
         kill_tree(pid, true);
         if let Some(x) = e.xvfb_pid {
             kill_single(x);
@@ -257,6 +259,7 @@ impl Browser {
             register(
                 pid,
                 Entry {
+                    port: config.port,
                     profile: config
                         .is_temporary_profile
                         .then(|| config.profile_directory.clone()),

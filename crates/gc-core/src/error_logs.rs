@@ -55,6 +55,46 @@ pub fn save_error_logs(exception_log: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
+/// Python: `save_error_logs(exception_log, driver)` — also writes `page.html` and `screenshot.png`.
+/// Failures to read the page or take the screenshot are printed, never raised (like Python).
+pub async fn save_error_logs_for_driver(
+    exception_log: &str,
+    driver: &gc_driver::Driver,
+) -> Result<PathBuf> {
+    let log = exception_log.to_string();
+    let dir = tokio::task::spawn_blocking(move || -> Result<PathBuf> {
+        let main = error_logs_directory();
+        std::fs::create_dir_all(&main)?;
+        let dir = main.join(Local::now().format(FMT).to_string());
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("error.log"), log)?;
+        Ok(dir)
+    })
+    .await
+    .map_err(|e| gc_utils::Error::Runtime(e.to_string()))??;
+
+    // Python `get_page_source_safe`
+    let html = match driver.page_html().await {
+        Ok(h) => h,
+        Err(e) => {
+            println!("Error getting page source: {e}");
+            "<html><body><p>Error in getting page source.</p></body></html>".to_string()
+        }
+    };
+    tokio::fs::write(dir.join("page.html"), html).await?;
+    if let Err(e) = driver
+        .save_screenshot(Some(&dir.join("screenshot.png").display().to_string()))
+        .await
+    {
+        println!("Error saving screenshot: {e}");
+    }
+    let main = error_logs_directory();
+    tokio::task::spawn_blocking(move || clean_error_logs(&main))
+        .await
+        .map_err(|e| gc_utils::Error::Runtime(e.to_string()))??;
+    Ok(dir)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

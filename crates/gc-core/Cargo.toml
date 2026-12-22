@@ -6,6 +6,9 @@ license.workspace = true
 
 [dependencies]
 gc-utils.workspace = true
+gc-driver.workspace = true
+gc-proxy.workspace = true
+gc-stealth.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 md-5.workspace = true
@@ -20,6 +23,8 @@ tokio-postgres = { workspace = true, optional = true }
 
 [features]
 default = []
+# Browser end-to-end tests (need Chrome): cargo test --workspace --features e2e -- --ignored
+e2e = ["gc-driver/e2e"]
 # Python: sqlite-cache-storage / pg-cache-storage
 sqlite = ["dep:rusqlite", "dep:sha2"]
 postgres = ["dep:tokio-postgres", "dep:sha2"]

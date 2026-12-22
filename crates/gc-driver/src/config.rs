@@ -1,9 +1,12 @@
 //! Python: `core/config.py` (`Config`), `window_size.py`, `user_agent.py`.
 
+use gc_proxy::ProxySession;
+use gc_stealth::WebRtcPolicy;
 use gc_utils::env::{is_docker, is_vmish};
 use gc_utils::{Error, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
 
 /// Python: `WindowSize` presets. `Fixed` = an explicit `[w, h]`.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +54,13 @@ pub struct DriverConfig {
     pub beep: bool,
     pub host: Option<String>,
     pub port: Option<u16>,
+    /// WebRTC leak policy (default `ProxyOnly`; `Default` is upgraded when a proxy is used).
+    pub webrtc: WebRtcPolicy,
+    /// Match timezone / locale / geolocation to the proxy's exit IP. `None` = on when a proxy is set.
+    pub geo_sync: Option<bool>,
+    /// A Proxy Timeline lease; takes precedence over `proxy`. The browser is routed through the local
+    /// forwarder so the timeline can rotate the upstream mid-session.
+    pub proxy_session: Option<Arc<ProxySession>>,
 }
 
 impl Default for DriverConfig {
@@ -74,6 +84,9 @@ impl Default for DriverConfig {
             beep: false,
             host: None,
             port: None,
+            webrtc: WebRtcPolicy::default(),
+            geo_sync: None,
+            proxy_session: None,
         }
     }
 }
@@ -109,15 +122,30 @@ fn window_size_pick(index: usize) -> (u32, u32) {
     (1920, 1080)
 }
 
+static RESERVED_PORTS: std::sync::Mutex<Option<std::collections::HashSet<u16>>> =
+    std::sync::Mutex::new(None);
+
 /// Python: `free_port()` — random port in 50000..=55000 (these avoid DataDome's bot detection).
+/// Ports handed out by this process are reserved until [`release_port`], so parallel launches
+/// cannot pick the same one before Chrome binds it (Python has this race).
 pub fn free_port() -> u16 {
     use rand::Rng;
     let mut rng = rand::rng();
     loop {
         let p: u16 = rng.random_range(50000..=55000);
-        if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+        let mut g = RESERVED_PORTS.lock().unwrap();
+        let set = g.get_or_insert_with(Default::default);
+        if !set.contains(&p) && std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+            set.insert(p);
             return p;
         }
+    }
+}
+
+/// Give a port back (called when its Chrome is gone).
+pub fn release_port(port: u16) {
+    if let Some(set) = RESERVED_PORTS.lock().unwrap().as_mut() {
+        set.remove(&port);
     }
 }
 
@@ -227,11 +255,19 @@ fn temp_profile_dir(port: u16) -> Result<PathBuf> {
 /// Runtime retry flags (Python `driver.config.is_retry`, `retry_attempt`, `is_last_retry`).
 #[derive(Debug, Default)]
 pub struct RetryState {
+    is_old: AtomicBool,
     is_retry: AtomicBool,
     is_last_retry: AtomicBool,
     attempt: AtomicUsize,
 }
 impl RetryState {
+    /// Python: `driver.config.is_new` — `true` until a pooled (`reuse_driver`) driver is handed out again.
+    pub fn is_new(&self) -> bool {
+        !self.is_old.load(Ordering::SeqCst)
+    }
+    pub fn set_is_new(&self, v: bool) {
+        self.is_old.store(!v, Ordering::SeqCst);
+    }
     pub fn is_retry(&self) -> bool {
         self.is_retry.load(Ordering::SeqCst)
     }
@@ -261,6 +297,9 @@ pub struct ResolvedConfig {
     /// Resolved explicit user-agent string, if any.
     pub user_agent: Option<String>,
     pub window_size: Option<(u32, u32)>,
+    /// The WebRTC policy actually applied (after the proxy rules) and the warning if it was changed.
+    pub webrtc: WebRtcPolicy,
+    pub webrtc_warning: Option<&'static str>,
 }
 
 impl DriverConfig {
@@ -289,6 +328,10 @@ impl DriverConfig {
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty());
         let host = self.host.clone().unwrap_or_else(|| "127.0.0.1".into());
+        let chrome = match &self.chrome_executable_path {
+            Some(p) => validate_chrome_path(p)?,
+            None => find_chrome_executable()?,
+        };
         let port = self.port.unwrap_or_else(free_port);
 
         let user_agent = match &self.user_agent {
@@ -323,11 +366,10 @@ impl DriverConfig {
             (Some(p), false) => (absolute_profile_path(p)?, false),
             _ => (temp_profile_dir(port)?, true),
         };
-        let chrome = match &self.chrome_executable_path {
-            Some(p) => validate_chrome_path(p)?,
-            None => find_chrome_executable()?,
-        };
+        let (webrtc, webrtc_warning) = self.webrtc.effective(self.proxy.is_some());
         Ok(ResolvedConfig {
+            webrtc,
+            webrtc_warning,
             cfg: DriverConfig { profile, ..self },
             host,
             port,
@@ -400,6 +442,9 @@ impl ResolvedConfig {
         }
         if is_docker() || is_root() {
             args.push("--no-sandbox".into());
+        }
+        if let Some(f) = self.webrtc.chrome_flag() {
+            args.push(f);
         }
         args.push(format!("--remote-debugging-host={}", self.host));
         args.push(format!("--remote-debugging-port={}", self.port));

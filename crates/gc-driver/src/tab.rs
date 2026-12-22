@@ -46,13 +46,21 @@ pub(crate) fn js_error(core: &str, details: &Value) -> Error {
         Some("ReferenceError") => Error::Javascript(format!(
             "ReferenceError in the following code:\n\n{core}\nPlease review the code and run again."
         )),
-        _ => Error::Javascript(
-            ex["description"]
+        _ => {
+            // `description` is empty for rejections with a plain value (`reject("boom")`): use the value.
+            let msg = ex["description"]
                 .as_str()
-                .or_else(|| details["text"].as_str())
-                .unwrap_or("JavaScript error")
-                .to_string(),
-        ),
+                .filter(|d| !d.is_empty())
+                .map(String::from)
+                .or_else(|| {
+                    ex["value"]
+                        .as_str()
+                        .map(|v| format!("Uncaught (in promise) {v}"))
+                })
+                .or_else(|| details["text"].as_str().map(String::from))
+                .unwrap_or_else(|| "JavaScript error".to_string());
+            Error::Javascript(msg)
+        }
     }
 }
 

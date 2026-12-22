@@ -28,3 +28,15 @@
 | Ctrl-C | `atexit` closes browsers; `KeyboardInterrupt` | built-in handler closes every Chrome, exit code 130 | Same effect; opt out with `launch::disable_signal_handler()`. |
 | `tiny_profile` / `profile` JSON | `json.dump(indent=4)` | same bytes (via `bt::write_json`) | — |
 | Credentialed proxy / WebRTC / geo-sync | local `proxy-chain` forwarder | `Error::Unimplemented` until Phase 4 | See PROGRESS.md. |
+| `@browser` driver leak on `NotFoundException` with `reuse_driver` | driver is left open (not returned to the pool, never closed) | driver is closed | Python leaks a Chrome until exit. |
+| `@browser` crash debug pause | `if headless:` uses the raw option (always truthy when it is a function) | uses the value evaluated for that item | Python bug. |
+| `@browser` driver start failure | `Driver(...)` raises outside the retry `try` (no retry, whole run aborts) | same | Parity, intentionally kept. |
+| Scraper signature | `def f(driver, data[, metadata])` | `async fn(&Driver, D)` via `Browser::scraper`, or `Browser::owned` with an owned `Driver` handle for closures | A closure's future cannot borrow its argument on stable Rust. |
+| `run_async` / `async_queue` | decorator flags | methods (same as `@task`) | See the `@task` row. |
+| Debug ports | `random.randint` + bind check | same range, plus a process-wide reservation until Chrome exits | Python can hand two parallel browsers the same port. |
+| Local auth proxy | Node `proxy-chain` (`anonymizeProxy`) | in-process raw-tokio forwarder (`gc-proxy`) | No Node sidecar. CLAUDE.md §2 names hyper for this; raw tokio was chosen instead because the forwarder only needs CONNECT + head rewriting, and avoids hyper's per-request allocations (RAM goal). Same behaviour, tested against independent upstreams. |
+| Plain-HTTP via the forwarder | proxy-chain keeps connections alive | rewrites each request with `Connection: close` (one authenticated upstream connection per request) | Keeps credentials on every request without a full HTTP/1.1 framing parser; HTTPS (almost all traffic) is unaffected. |
+| User-agent override | `Network.setUserAgentOverride` with only the UA string (empties `navigator.userAgentData`) | always sends matching `userAgentMetadata` (+ `platform` for a custom UA) | CLAUDE.md §5.3: UA and client hints must agree. |
+| WebRTC | not handled | `ProxyOnly` by default, `Default` is overruled behind a proxy | CLAUDE.md §5.1. |
+| Geo-sync | not present | timezone / locale / `Accept-Language` / geolocation follow the proxy exit | CLAUDE.md §5.2. |
+| `ProxySource::timeline("proxies.toml")` | n/a | returns `Result<ProxySource>` (needs `?`) | Loading a file can fail. |

@@ -7,21 +7,17 @@ use crate::cache::{CacheMode, CacheStorage, DontCache, FileCacheStorage};
 use crate::dyn_opt::Dyn;
 use crate::error_logs::save_error_logs;
 use crate::output::{write_output, OutputSpec};
-use crate::par::bounded_map;
+use crate::runner::{print_running, run_items, AsyncQueue, AsyncResult};
 use gc_utils::env::is_production;
 use gc_utils::prompt::beep_input;
 use gc_utils::{py_json_dumps, Error, ErrorKind, Format, Result};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 
 /// What a scraper function produced.
 #[derive(Debug, Clone)]
@@ -134,8 +130,6 @@ impl TaskOptions {
         data: Value => data = |v| Some(Dyn::Value(v));
         /// Python: `metadata`
         metadata: Value => metadata = Some;
-        /// Python: `cache=True|False|"REFRESH"`
-        cache: CacheMode => cache = |v| v;
         /// Python: `expires_in`
         expires_in: Duration => expires_in = Some;
         /// Python: `cache_storage`
@@ -158,6 +152,11 @@ impl TaskOptions {
         timeout: Duration => timeout = Some;
     }
 
+    /// Python: `cache=True|False|"REFRESH"` (accepts `bool` or [`CacheMode`]).
+    pub fn cache(mut self, m: impl Into<CacheMode>) -> Self {
+        self.cache = m.into();
+        self
+    }
     /// Python: `parallel=<fn>` — prints `Running {n} Requests in Parallel`.
     pub fn parallel_fn(mut self, f: impl Fn(&Value) -> usize + Send + Sync + 'static) -> Self {
         self.parallel = Some(Dyn::from_fn(f));
@@ -192,15 +191,6 @@ impl TaskOptions {
     pub fn must_raise_exceptions(mut self, k: impl IntoIterator<Item = ErrorKind>) -> Self {
         self.must_raise_exceptions = k.into_iter().collect();
         self
-    }
-}
-
-static PRINTED_RUNNING: AtomicBool = AtomicBool::new(false);
-
-/// Python: `print_running()` — "Running" once per process.
-pub fn print_running() {
-    if !PRINTED_RUNNING.swap(true, Ordering::SeqCst) {
-        println!("Running");
     }
 }
 
@@ -368,7 +358,7 @@ impl Task {
     }
     /// Python: `cache=True|False|"REFRESH"` (accepts `bool` or [`CacheMode`]).
     pub fn cache(self, m: impl Into<CacheMode>) -> Self {
-        self.map_opts(|o| o.cache(m.into()))
+        self.map_opts(|o| o.cache(m))
     }
     /// Python: `expires_in`
     pub fn expires_in(self, d: Duration) -> Self {
@@ -458,47 +448,14 @@ impl Task {
     async fn run_inner(&self, data: Value, opts: TaskOptions, write: bool) -> Result<Value> {
         print_running();
         let opts = Arc::new(opts);
-        let (items, return_first) = match &data {
-            Value::Array(a) => (a.clone(), false),
-            other => (vec![other.clone()], true),
-        };
-
-        let workers = opts
-            .parallel
-            .as_ref()
-            .map(|p| p.resolve(&data))
-            .unwrap_or(0);
-        let n = if workers <= 1 {
-            1
-        } else {
-            items.len().min(workers)
-        };
-
-        let results: Vec<Value> = if n <= 1 {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                out.push(self.run_task(item, &opts).await?);
-            }
-            out
-        } else {
-            if opts.parallel.as_ref().is_some_and(Dyn::is_fn) {
-                println!("Running {n} Requests in Parallel");
-            }
-            let this = self.clone();
-            let o = opts.clone();
-            bounded_map(items, n, move |item| {
-                let this = this.clone();
-                let o = o.clone();
-                async move { this.run_task(item, &o).await }
-            })
-            .await?
-        };
-
-        let final_value = if return_first {
-            results.into_iter().next().unwrap_or(Value::Null)
-        } else {
-            Value::Array(results)
-        };
+        let this = self.clone();
+        let o = opts.clone();
+        let final_value = run_items(&data, opts.parallel.as_ref(), "Requests", move |item| {
+            let this = this.clone();
+            let o = o.clone();
+            async move { this.run_task(item, &o).await }
+        })
+        .await?;
         if write {
             self.write_output_blocking(&opts, data, final_value.clone())
                 .await?;
@@ -631,121 +588,31 @@ impl Task {
     pub fn run_async(&self, data: impl Serialize) -> Result<AsyncResult> {
         let data = serde_json::to_value(data)?;
         let this = self.clone();
-        let completed = Arc::new(AtomicBool::new(false));
-        let flag = completed.clone();
-        let handle = tokio::spawn(async move {
-            let r = this.run_inner(data, this.inner.opts.clone(), true).await;
-            flag.store(true, Ordering::SeqCst);
-            r
-        });
-        Ok(AsyncResult { handle, completed })
+        Ok(AsyncResult::spawn(async move {
+            this.run_inner(data, this.inner.opts.clone(), true).await
+        }))
     }
 
     /// Python: `async_queue=True` — returns a queue; `put(items)` then `get()`.
     pub fn async_queue(&self) -> AsyncQueue {
-        let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
-        let this = self.clone();
-        let worker = tokio::spawn(async move {
-            let mut original: Vec<Value> = Vec::new();
-            let mut results: Vec<Value> = Vec::new();
-            while let Some(item) = rx.recv().await {
-                let is_list = item.is_array();
-                match &item {
-                    Value::Array(a) => original.extend(a.iter().cloned()),
-                    other => original.push(other.clone()),
-                }
-                let r = this.run_inner(item, this.inner.opts.clone(), false).await?;
-                match r {
-                    Value::Array(a) if is_list => results.extend(a),
-                    other => results.push(other),
-                }
-            }
-            // Python `flatten`: one level.
-            let flat: Vec<Value> = results
-                .into_iter()
-                .flat_map(|v| match v {
-                    Value::Array(a) => a,
-                    other => vec![other],
+        let (run_t, fin_t) = (self.clone(), self.clone());
+        AsyncQueue::spawn(
+            move |item| {
+                let t = run_t.clone();
+                Box::pin(async move { t.run_inner(item, t.inner.opts.clone(), false).await })
+            },
+            move |original, results| {
+                let t = fin_t.clone();
+                Box::pin(async move {
+                    t.write_output_blocking(&t.inner.opts, original, results)
+                        .await
                 })
-                .collect();
-            let flat_v = Value::Array(flat.clone());
-            this.write_output_blocking(&this.inner.opts, Value::Array(original), flat_v)
-                .await?;
-            Ok(flat)
-        });
-        AsyncQueue {
-            tx: Some(tx),
-            seen: Mutex::new(HashSet::new()),
-            worker: Some(worker),
-        }
+            },
+        )
     }
 }
 
 async fn save_logs(error: &Error) {
     let text = format!("{error:?}\n{error}\n");
     let _ = tokio::task::spawn_blocking(move || save_error_logs(&text)).await;
-}
-
-/// Python: `AsyncResult` (`.get()` and `.is_completed()`).
-pub struct AsyncResult {
-    handle: JoinHandle<Result<Value>>,
-    completed: Arc<AtomicBool>,
-}
-
-impl AsyncResult {
-    /// Python: `.is_completed()`
-    pub fn is_completed(&self) -> bool {
-        self.completed.load(Ordering::SeqCst)
-    }
-    /// Python: `.get()` — wait for the result.
-    pub async fn get(self) -> Result<Value> {
-        self.handle
-            .await
-            .map_err(|e| Error::Runtime(e.to_string()))?
-    }
-}
-
-/// Python: `AsyncQueueResult` (`.put(items)` deduplicated by value, `.get()`).
-pub struct AsyncQueue {
-    tx: Option<mpsc::UnboundedSender<Value>>,
-    seen: Mutex<HashSet<String>>,
-    worker: Option<JoinHandle<Result<Vec<Value>>>>,
-}
-
-impl AsyncQueue {
-    /// Python: `.put(items)`. Items already seen (by value) are dropped.
-    /// Errors after [`AsyncQueue::get`] was called.
-    pub fn put(&self, items: impl Serialize) -> Result<()> {
-        let tx = self
-            .tx
-            .as_ref()
-            .ok_or_else(|| Error::Runtime("Cannot put items after get() was called".into()))?;
-        let items = serde_json::to_value(items)?;
-        let mut seen = self.seen.lock().unwrap();
-        let mut keep = |v: &Value| seen.insert(py_json_dumps(v));
-        let to_send = match items {
-            Value::Array(a) => Value::Array(a.into_iter().filter(|v| keep(v)).collect()),
-            single => {
-                if keep(&single) {
-                    single
-                } else {
-                    return Ok(());
-                }
-            }
-        };
-        if matches!(&to_send, Value::Array(a) if a.is_empty()) {
-            return Ok(());
-        }
-        tx.send(to_send)
-            .map_err(|_| Error::Runtime("queue worker has stopped".into()))
-    }
-
-    /// Python: `.get()` — finish, join, and return the flattened results.
-    pub async fn get(&mut self) -> Result<Vec<Value>> {
-        self.tx.take();
-        match self.worker.take() {
-            Some(w) => w.await.map_err(|e| Error::Runtime(e.to_string()))?,
-            None => Err(Error::Runtime("get() was already called".into())),
-        }
-    }
 }

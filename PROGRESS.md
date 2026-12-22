@@ -72,8 +72,95 @@ Not done in Phase 2 (tracked; none of these pretends to work)
 - Tabs opened by the page itself (`window.open`) are not tracked automatically; use `driver.tabs()`.
 - The `#[browser]` runner, `reuse_driver` pool and driver-based error logs (Phase 3).
 
-## Phase 3 — `@browser` runner — NOT STARTED
-## Phase 4 — gc-proxy: local forwarder, Proxy Timeline, WebRTC policy, geo-sync — NOT STARTED
+## Phase 3 — `@browser` runner — DONE (all Python options present; two are partial, see below)
+
+Gates on the final tree: fmt, clippy (default + `--all-features`), `cargo test --workspace`,
+`cargo test --workspace --features e2e -- --ignored` (18 browser tests: 9 driver + 9 runner; no Chrome left behind).
+
+Implemented (`gc-core/src/browser.rs`, shared pieces in `runner.rs`)
+- `Browser` + `BrowserOptions` with every `@browser` option: `parallel` (int or fn), `data`, `metadata`, `cache` (`bool` or `REFRESH`),
+  `expires_in`, `cache_storage`, `block_images`, `block_images_and_css`, `window_size`, `tiny_profile`, `wait_for_complete_page_load`,
+  `add_arguments` (list or fn), `remove_default_browser_check_argument`, `chrome_executable_path`, `extensions`, `lang`, `headless`
+  (bool or fn), `enable_xvfb_virtual_display`, `beep`, `close_on_crash`, `profile`, `proxy` (single / list / fn), `user_agent`,
+  `reuse_driver`, `output` (default / name / fn / none), `output_formats`, `raise_exception`, `must_raise_exceptions`, `max_retry`,
+  `retry_wait`, `create_error_logs`, `create_driver` (factory), `host`, `port`, plus our `timeout`. Every "fn(data)" option accepts a closure.
+- Constructors: `Browser::scraper(async fn(&Driver, D))`, `Browser::named`, `Browser::owned(name, |driver: Driver, d| async move {..})` for closures,
+  `Browser::scraper_with_metadata`. `run`, `run_with` (per-call overrides), `run_default_data`, `run_async`, `async_queue`, `close`.
+- Runner semantics from `wrapper_browser` / `run_task`: list in -> list out, single in -> single out; `parallel` bounded and order-preserving
+  (`Running {n} Browsers in Parallel` for fn); cache hit launches **no** Chrome; list proxy cycles round-robin per call; retry closes the
+  failed driver, waits (`Waiting for N`, no "seconds" — as Python), launches a **fresh** one and sets `retry_attempt` / `is_retry` /
+  `is_last_retry`; `NotFound` and `must_raise_exceptions` skip retries and close the driver; final failure prints `Task failed for input`,
+  writes `error_logs/<ts>/{error.log,page.html,screenshot.png}`, opens DevTools (headless) and pauses on Enter unless
+  `close_on_crash` / production, closes the driver, raises or returns `null`; `reuse_driver` keeps a pool on the scraper (`is_new` flips to
+  false for reused drivers) and `close()` drains it.
+- Extra: process-wide port reservation, so parallel launches can never pick the same debugging port.
+- Shared refactor: `@task` now uses the same batch runner / `AsyncResult` / `AsyncQueue` (all Phase 1 tests still pass).
+- `examples/browser.rs` is the Python README example; run against the real web it launched 2 parallel Chromes, wrote the JSON and the
+  second run was served from cache without launching a browser.
+
+Partial / open
+- `proxy`: plain proxies only. Credentialed proxies, the Proxy Timeline variant, WebRTC policy and geo-sync are Phase 4.
+- `user_agent`: `Real` and explicit strings only (see Phase 2).
+- Python's `create_driver` option is accepted but never used upstream; here it is a real factory hook.
+- New options from §3.1 (`webrtc`, `geo_sync`, `cloudflare`, `human`, `human_mode`, `show_cursor`) arrive with their phases (4, 6b, 6c).
+- `#[browser]` macro and blocking facade: Phase 7.
+
+## Phase 4 — gc-proxy: local forwarder + Proxy Timeline, WebRTC policy, geo-sync — DONE (tested against the real proxy)
+
+Gates on the final tree: fmt, clippy `--all-targets --all-features -D warnings`, `cargo test --workspace`, and
+`GC_TEST_PROXY=... cargo test --workspace --features e2e -- --ignored` (30 browser/network tests, run in parallel; no Chrome,
+no `/tmp/bota` folder left). The proxy credential lives only in the `GC_TEST_PROXY` environment variable — never in the repo.
+
+Implemented
+- `gc-proxy`
+  - `Upstream` (http / socks5 URLs, percent-decoding, `Debug` never prints credentials) and `LocalProxy`: a raw-tokio forwarder on
+    `127.0.0.1:<random>` that does CONNECT tunnels and plain-HTTP requests through an authenticated HTTP or SOCKS5 upstream, can swap its
+    upstream for *new* connections (live rotation), counts connections / 407s / upstream errors, and tears everything down on drop.
+    Tested against independent fake upstreams: auth OK, wrong auth -> 407, dead target -> 502, SOCKS5 (good and bad creds), swap, close,
+    200 concurrent tunnels.
+  - `ProxyTimeline`: `round_robin | random | least_used | weighted | sticky_per_item`, `rotate_every`, `rotate_every_n_requests`,
+    `cooldown_on_ban`, `max_failures`, `health_check`, time `windows`, TOML config + builder, `Lease` (`success` / `failure` / `banned`,
+    drop = failure), `ProxySession` (a lease bound to a live forwarder; rotates the upstream mid-session), a replayable JSONL log
+    (bounded channel + writer thread, never blocks scraping), `report()`, `replay()`. A retry after a ban always gets a different proxy;
+    if none is left the run stops with a clear error instead of reusing the burned one.
+  - `fetch_via` (HTTP + HTTPS through a proxy, rustls) and `geo::lookup` (exit IP -> country / timezone / coordinates, cached).
+- `gc-stealth`: `WebRtcPolicy` (`Default | ProxyOnly (default) | PublicOnly | Disabled`) with the `Default`-behind-a-proxy upgrade + warning,
+  `Default/Preferences` merge (never clobbers), `--force-webrtc-ip-handling-policy`, `RTCPeerConnection` removal for `Disabled`;
+  country -> locale table and `Accept-Language`.
+- `gc-driver`: credentialed / SOCKS / rotating proxies go through the forwarder (Chrome only sees `http://127.0.0.1:<port>`; credentials
+  never appear in argv); WebRTC policy applied before launch; geo-sync (timezone, locale, `--lang`, `Accept-Language`, geolocation after
+  `grant_all_permissions`) per tab; proxy session / geo accessors.
+- `gc-core`: `ProxySource::Timeline`, options `webrtc`, `geo_sync`, `ban_errors`; per-item lease, outcome reported after each attempt
+  (Cloudflare detection or a listed error = ban).
+- Client hints: UA overrides now carry matching `userAgentMetadata` (see "Bugs found by the tests").
+
+Bugs found by the new tests (all fixed)
+1. `navigator.userAgentData` was **empty** whenever we overrode the UA (headless UA cleanup, since Phase 2; Python has the same flaw): UA said
+   Chrome 132, client hints said nothing. Now real hints are read before the override and passed back (`HeadlessChrome` -> `Google Chrome`);
+   a custom `user_agent` gets hints + `navigator.platform` derived from that string.
+2. `Accept-Language` was sent as `en-US,en;q=0.9;q=0.9` (Chrome adds the weights itself). Found on browserleaks.com, now asserted byte-exact.
+3. `grant_all_permissions` failed on Linux (`protectedMediaIdentifier`) — and the first fallback silently granted only the last permission
+   because `Browser.grantPermissions` replaces the previous set. Now probes support first and grants the supported set in one call.
+4. JS promise rejections with a plain value surfaced as `Uncaught (in promise)` with no message.
+
+What the leak tests prove (real proxy `gateway.2-2.site`, real machine IP 112.134.182.167)
+- Control (no proxy, Chrome-default WebRTC): the STUN `srflx` candidate **contains the real public IP** and browserleaks.com/ip shows it.
+- Protected (proxy + default policy): zero ICE candidates, no private/LAN addresses, browserleaks.com/webrtc says **"No Leak"**
+  (Local IP `-`, Public IP `-`), /ip shows the proxy's exit; `RTCPeerConnection` still exists. Screenshots are in `target/e2e/`.
+- Timezone `America/Chicago`, `navigator.language`, `Accept-Language`, `--lang` and geolocation all follow the exit (US).
+- Chrome's command line contains neither the password nor the upstream host.
+
+Known limits (honest)
+- An HTTP proxy cannot carry UDP, so under `ProxyOnly` WebRTC gathers **no** public candidates (safe, but sites that need WebRTC media
+  through the proxy will not work; that needs a UDP-capable SOCKS5 proxy).
+- This gateway **rotates the exit IP per connection**. Geo-sync looks up the exit once per proxy, so country/timezone are reliable
+  (always US/Chicago here) but the exact IP may differ between the lookup and later page loads. A sticky-session username would fix that.
+- `https://` upstream proxies (TLS to the proxy itself) -> `Error::Unimplemented`.
+- HTTP 403/429 are not yet auto-detected as bans at driver level (Cloudflare detection arrives with Phase 6c); scrapers/`ban_errors` can
+  trigger bans today.
+- With `reuse_driver` a pooled browser keeps its proxy lease until `scraper.close()`; failures/bans are reported immediately.
+- `@request` / `IPUtils` / sitemap fetcher do not take a `ProxySource` yet (Phase 5).
+
 ## Phase 5 — gc-request (wreq), `@request`, cl, links, sitemap, soupify, IPUtils — NOT STARTED
 ## Phase 6a/6b/6c — rest of Driver API, human behaviour, bot detection + Cloudflare — NOT STARTED
 ## Phase 7 — macros, blocking facade, benchmarks — NOT STARTED

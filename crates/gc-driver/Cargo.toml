@@ -12,6 +12,8 @@ e2e = []
 [dependencies]
 gc-utils.workspace = true
 gc-cdp.workspace = true
+gc-proxy.workspace = true
+gc-stealth.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 rand.workspace = true

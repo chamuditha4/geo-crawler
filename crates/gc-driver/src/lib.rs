@@ -4,6 +4,7 @@
 pub mod config;
 pub mod driver;
 pub mod element;
+pub mod hints;
 pub mod http;
 pub mod launch;
 pub mod paths;

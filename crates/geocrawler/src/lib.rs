@@ -5,9 +5,11 @@ pub use gc_utils::{bt, env, py_json_dumps, Error, ErrorKind, Format, Result};
 
 pub mod prelude {
     pub use gc_core::{
-        Cache, CacheMode, CacheStorage, DontCache, Dyn, FileCacheStorage, OutputSpec, Task,
-        TaskOptions,
+        Browser, BrowserOptions, Cache, CacheMode, CacheStorage, DontCache, Dyn, FileCacheStorage,
+        OutputSpec, ProxySession, ProxySource, ProxyTimeline, Strategy, Task, TaskOptions,
+        TaskOutput, TimelineConfig, WebRtcPolicy,
     };
+    pub use gc_driver::{Driver, DriverConfig, Element, Tab, UserAgent, Wait, WindowSize};
     pub use gc_utils::{bt, Error, ErrorKind, Format, Result};
     pub use serde_json::{json, Value};
 }

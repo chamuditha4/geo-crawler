@@ -7,6 +7,7 @@ use crate::http;
 use crate::launch::Browser;
 use crate::tab::Tab;
 use gc_cdp::Connection;
+use gc_proxy::{GeoInfo, LocalProxy, ProxySession, Scheme, Upstream};
 use gc_utils::{bt, Error, Result};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,6 +49,13 @@ struct Inner {
     browser: Browser,
     tab: RwLock<Tab>,
     closed: AtomicBool,
+    /// Local auth-forwarding proxy Chrome talks to (when a credentialed / rotating proxy is used).
+    local_proxy: Option<Arc<LocalProxy>>,
+    /// Proxy Timeline session (lease) driving this browser.
+    session: Option<Arc<ProxySession>>,
+    /// Exit-IP location used for geo-sync.
+    geo: Option<GeoInfo>,
+    permissions_granted: AtomicBool,
 }
 
 /// A running Chrome you can drive. Cheap to clone (shared handle).
@@ -74,8 +82,59 @@ pub async fn sleep_for_n_seconds(n: f64) {
 
 impl Driver {
     /// Python: `Driver(headless=..., ...)` — launches Chrome and attaches to its first tab.
-    pub async fn new(config: DriverConfig) -> Result<Driver> {
+    pub async fn new(mut config: DriverConfig) -> Result<Driver> {
+        // 1. Proxy: credentialed / SOCKS / rotating upstreams go through the local forwarder, so Chrome
+        //    only ever sees `http://127.0.0.1:<port>`.
+        let session = config.proxy_session.clone();
+        let upstream = match &session {
+            Some(s) => Some((*s.upstream()).clone()),
+            None => config.proxy.as_deref().map(Upstream::parse).transpose()?,
+        };
+        let mut local_proxy: Option<Arc<LocalProxy>> = None;
+        if let Some(u) = &upstream {
+            if u.is_auth() || u.scheme == Scheme::Socks5 || session.is_some() {
+                let lp = Arc::new(LocalProxy::start(u.clone()).await?);
+                if let Some(s) = &session {
+                    s.attach(lp.clone());
+                }
+                config.proxy = Some(lp.url());
+                local_proxy = Some(lp);
+            } else {
+                config.proxy = Some(u.without_auth());
+            }
+        }
+
+        // 2. Geo-sync: where does the proxy exit? (before launch, so `--lang` can match)
+        let geo_on = config.geo_sync.unwrap_or(upstream.is_some());
+        let geo = if geo_on {
+            match gc_proxy::geo::lookup(upstream.as_ref()).await {
+                Ok(g) => {
+                    if let Some(s) = &session {
+                        s.record_geo(&g);
+                    }
+                    Some(g)
+                }
+                Err(e) => {
+                    eprintln!("geo-sync: could not look up the proxy's exit IP ({e}); timezone/locale are left unchanged");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if config.lang.is_none() {
+            config.lang = geo
+                .as_ref()
+                .and_then(|g| gc_stealth::geo::locale_for_country(&g.country_code))
+                .map(String::from);
+        }
+
+        // 3. Launch.
         let config = Arc::new(config.resolve()?);
+        if let Some(w) = config.webrtc_warning {
+            eprintln!("WARNING: {w}");
+        }
+        config.webrtc.apply_to_profile(&config.profile_directory)?;
         let browser = Browser::launch(config.clone()).await?;
         let tab = match Self::first_tab(&config).await {
             Ok(t) => t,
@@ -90,6 +149,10 @@ impl Driver {
                 browser,
                 tab: RwLock::new(tab.clone()),
                 closed: AtomicBool::new(false),
+                local_proxy,
+                session,
+                geo,
+                permissions_granted: AtomicBool::new(false),
             }),
         };
         let init = async {
@@ -105,6 +168,27 @@ impl Driver {
             return Err(e);
         }
         Ok(d)
+    }
+
+    /// The Proxy Timeline session driving this browser, if any. Call `.banned()` on it (or on its
+    /// lease) when a site blocks this exit.
+    pub fn proxy_session(&self) -> Option<Arc<ProxySession>> {
+        self.inner.session.clone()
+    }
+
+    /// `http://127.0.0.1:<port>` of the local forwarder Chrome is using, if any.
+    pub fn local_proxy_url(&self) -> Option<String> {
+        self.inner.local_proxy.as_ref().map(|p| p.url())
+    }
+
+    /// The local forwarder (connection counters, upstream swap).
+    pub fn local_proxy(&self) -> Option<&Arc<LocalProxy>> {
+        self.inner.local_proxy.as_ref()
+    }
+
+    /// Where the proxy exits (geo-sync), if looked up.
+    pub fn geo(&self) -> Option<&GeoInfo> {
+        self.inner.geo.as_ref()
     }
 
     /// The resolved configuration (incl. `retry` state: `is_retry`, `retry_attempt`, `is_last_retry`).
@@ -153,20 +237,79 @@ impl Driver {
     /// Python: `Browser.fix_browser` — strip `Headless` from the UA, apply image/CSS blocking.
     async fn fix_tab(&self, tab: &Tab) -> Result<()> {
         let c = &self.inner.config.cfg;
-        if c.headless {
+        let geo = self.inner.geo.as_ref();
+        let locale = geo.and_then(|g| gc_stealth::geo::locale_for_country(&g.country_code));
+        // Python `fix_browser`: strip "Headless" from the UA. We also add the matching Accept-Language when
+        // geo-sync knows the country, and — unlike Python — matching `userAgentMetadata`: an override without
+        // it wipes `navigator.userAgentData` (empty brands/platform), which is a glaring inconsistency.
+        let custom_ua = self.inner.config.user_agent.clone();
+        if c.headless || locale.is_some() || custom_ua.is_some() {
+            // Read the real client hints first: they are gone once the override is in place.
+            let real_hints = tab
+                .evaluate(crate::hints::READ_HINTS_JS, None)
+                .await
+                .unwrap_or(Value::Null);
             let ua = tab.evaluate("return navigator.userAgent", None).await?;
             if let Some(ua) = ua.as_str() {
-                tab.connection().send_nowait(
-                    "Network.setUserAgentOverride",
-                    json!({"userAgent": ua.replace("Headless", "")}),
-                )?;
+                let ua = ua.replace("Headless", "");
+                let metadata = match &custom_ua {
+                    Some(custom) => crate::hints::metadata_from_ua(custom),
+                    None => crate::hints::metadata_from_real(&real_hints),
+                };
+                let mut p = json!({"userAgent": ua});
+                if let Some(l) = locale {
+                    p["acceptLanguage"] = json!(gc_stealth::geo::accept_language(l));
+                }
+                if let Some(m) = metadata {
+                    p["userAgentMetadata"] = m;
+                }
+                if let Some(plat) = custom_ua
+                    .as_deref()
+                    .and_then(crate::hints::nav_platform_from_ua)
+                {
+                    p["platform"] = json!(plat);
+                }
+                tab.send("Network.setUserAgentOverride", p).await?;
             }
+        }
+        if let Some(g) = geo {
+            tab.send(
+                "Emulation.setTimezoneOverride",
+                json!({"timezoneId": g.timezone}),
+            )
+            .await?;
+            if let Some(l) = locale {
+                tab.send("Emulation.setLocaleOverride", json!({"locale": l}))
+                    .await?;
+            }
+            if self.inner.permissions_granted.load(Ordering::SeqCst) {
+                self.apply_geolocation(tab).await?;
+            }
+        }
+        if let Some(script) = self.inner.config.webrtc.disable_script() {
+            tab.send("Page.enable", json!({})).await?;
+            tab.send(
+                "Page.addScriptToEvaluateOnNewDocument",
+                json!({"source": iife(script)}),
+            )
+            .await?;
         }
         if c.block_images_and_css {
             tab.block_images_and_css().await?;
         }
         if c.block_images {
             tab.block_images().await?;
+        }
+        Ok(())
+    }
+
+    async fn apply_geolocation(&self, tab: &Tab) -> Result<()> {
+        if let Some(g) = &self.inner.geo {
+            tab.send(
+                "Emulation.setGeolocationOverride",
+                json!({"latitude": g.latitude, "longitude": g.longitude, "accuracy": 100}),
+            )
+            .await?;
         }
         Ok(())
     }
@@ -575,12 +718,38 @@ impl Driver {
             "wakeLockSystem",
             "windowManagement",
         ];
-        self.inner
-            .browser
-            .connection
+        let conn = &self.inner.browser.connection;
+        // `Browser.grantPermissions` means "grant THESE and reject all others" and fails as a whole when one
+        // type cannot be granted on this platform (e.g. `protectedMediaIdentifier` on Linux). So: try the full
+        // list; if Chrome refuses, probe each name to learn which are unsupported, then grant the supported
+        // set in a single call. Errors other than "can't be granted" still surface.
+        if conn
             .send("Browser.grantPermissions", json!({"permissions": perms}))
             .await
-            .map(|_| ())
+            .is_err()
+        {
+            let mut supported = Vec::new();
+            for p in perms {
+                match conn
+                    .send("Browser.grantPermissions", json!({"permissions": [p]}))
+                    .await
+                {
+                    Ok(_) => supported.push(p),
+                    Err(Error::Chrome { message, .. }) if message.contains("can't be granted") => {
+                        tracing::debug!("permission {p} cannot be granted on this platform");
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+            conn.send(
+                "Browser.grantPermissions",
+                json!({"permissions": supported}),
+            )
+            .await?;
+        }
+        // geo-sync: once location permission is granted, report the proxy's coordinates.
+        self.inner.permissions_granted.store(true, Ordering::SeqCst);
+        self.apply_geolocation(&self.tab()).await
     }
 
     /// Python: `Driver.allow_insecure_connections()` — types `thisisunsafe` on the warning page.
@@ -589,6 +758,41 @@ impl Driver {
             .await?
             .type_text("thisisunsafe")
             .await
+    }
+
+    /// Python: `Driver.prompt(text)` — print `text`, beep if `beep` is set, wait for Enter.
+    /// Blocking stdin read runs off the async threads; returns `None` on closed stdin.
+    pub async fn prompt(&self, text: &str) -> Option<String> {
+        let (text, beep) = (text.to_string(), self.inner.config.cfg.beep);
+        tokio::task::spawn_blocking(move || gc_utils::prompt::beep_input(&text, beep))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    /// Python: `Driver.open_in_devtools()` — open the DevTools inspector page for the current tab in the
+    /// system browser (handy to debug headless runs). Best effort: failure to launch a browser is ignored.
+    pub fn open_in_devtools(&self) {
+        let c = &self.inner.config;
+        let url = format!(
+            "http://{h}:{p}/devtools/inspector.html?ws={h}:{p}/devtools/page/{id}",
+            h = c.host,
+            p = c.port,
+            id = self.tab().target_id()
+        );
+        let (prog, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
+            ("open", vec![&url])
+        } else if cfg!(windows) {
+            ("cmd", vec!["/C", "start", "", &url])
+        } else {
+            ("xdg-open", vec![&url])
+        };
+        let _ = std::process::Command::new(prog)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
     }
 
     /// Python: `Driver.close()` — saves tiny-profile cookies, closes Chrome, kills the process tree and
@@ -603,5 +807,8 @@ impl Driver {
             }
         }
         self.inner.browser.close().await;
+        if let Some(lp) = &self.inner.local_proxy {
+            lp.close();
+        }
     }
 }
