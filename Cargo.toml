@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gc-utils", "crates/gc-cdp", "crates/gc-proxy", "crates/gc-stealth", "crates/gc-driver", "crates/gc-core", "crates/geocrawler"]
+members = ["crates/gc-utils", "crates/gc-cdp", "crates/gc-proxy", "crates/gc-request", "crates/gc-stealth", "crates/gc-driver", "crates/gc-core", "crates/geocrawler"]
 
 [workspace.package]
 version = "0.1.0"
@@ -35,6 +35,16 @@ toml = { version = "0.9", default-features = false, features = ["parse", "serde"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 webpki-roots = "1"
+scraper = "0.29"
+regex = "1"
+base64 = "0.22"
+encoding_rs = "0.8"
+url = "2"
+flate2 = "1"
+quick-xml = "0.43"
+wreq = { version = "6.0.0-rc.31", features = ["gzip", "brotli", "zstd", "deflate", "json", "query", "form", "socks", "stream", "cookies"] }
+wreq-util = "3.0.0-rc.14"
+gc-request = { path = "crates/gc-request" }
 gc-proxy = { path = "crates/gc-proxy" }
 gc-stealth = { path = "crates/gc-stealth" }
 gc-cdp = { path = "crates/gc-cdp" }

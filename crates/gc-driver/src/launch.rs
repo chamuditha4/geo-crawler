@@ -432,35 +432,46 @@ fn spawn_dead_profile_cleanup(config: &Arc<ResolvedConfig>) {
         let Some(live) = chrome_ports_in_use() else {
             return;
         };
-        let registered: HashSet<String> = REGISTRY
-            .lock()
-            .unwrap()
-            .as_ref()
-            .map(|m| {
-                m.values()
-                    .filter_map(|e| {
-                        e.profile
-                            .as_ref()?
-                            .file_name()
-                            .map(|s| s.to_string_lossy().into_owned())
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut claimed = crate::config::claimed_profiles();
+        claimed.extend(keep);
+        claimed.extend(
+            REGISTRY
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(|m| {
+                    m.values()
+                        .filter_map(|e| {
+                            e.profile
+                                .as_ref()?
+                                .file_name()
+                                .map(|s| s.to_string_lossy().into_owned())
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default(),
+        );
         let Ok(rd) = std::fs::read_dir(&parent) else {
             return;
         };
-        for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if Some(&name) == keep.as_ref() || registered.contains(&name) {
-                continue;
-            }
-            let Some(port) = name.split('_').next().and_then(|p| p.parse::<u16>().ok()) else {
-                continue;
-            };
-            if !live.contains(&port) {
-                delete_profile(&e.path());
-            }
+        let now = std::time::SystemTime::now();
+        let entries: Vec<(String, Duration)> = rd
+            .flatten()
+            .map(|e| {
+                let age = e
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| now.duration_since(t).ok())
+                    .unwrap_or(Duration::ZERO);
+                (e.file_name().to_string_lossy().into_owned(), age)
+            })
+            .collect();
+        // Another process may be launching its own browser right now: never touch anything younger than a minute.
+        for name in
+            crate::config::select_dead_profiles(&entries, &live, &claimed, Duration::from_secs(60))
+        {
+            delete_profile(&parent.join(name));
         }
     });
 }

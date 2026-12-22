@@ -1,0 +1,35 @@
+[package]
+name = "gc-request"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gc-utils.workspace = true
+gc-proxy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+wreq.workspace = true
+wreq-util.workspace = true
+encoding_rs.workspace = true
+url.workspace = true
+rand.workspace = true
+futures-util.workspace = true
+flate2.workspace = true
+quick-xml.workspace = true
+regex.workspace = true
+md-5.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+gc-driver.workspace = true
+gc-proxy.workspace = true
+gc-utils.workspace = true
+axum.workspace = true
+tempfile.workspace = true
+
+[features]
+default = []
+# Browser + network tests: compare against the real Chrome on this machine.
+e2e = []

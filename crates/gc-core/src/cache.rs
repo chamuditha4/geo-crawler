@@ -196,6 +196,8 @@ impl Cache {
     /// Python: `Cache.set_cache_directory(folder)`
     pub fn set_cache_directory(folder: &str) {
         *CACHE_DIR.write().unwrap() = Some(format!("{}/", folder.trim_end_matches('/')));
+        // `Sitemap` lives in gc-request (which gc-core depends on) and writes the same `sitemap/` namespace.
+        gc_request::sitemap::set_cache_directory(folder);
         *CREATED_FNS.lock().unwrap() = None;
     }
 

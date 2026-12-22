@@ -56,12 +56,25 @@ struct Inner {
     /// Exit-IP location used for geo-sync.
     geo: Option<GeoInfo>,
     permissions_granted: AtomicBool,
+    /// The proxy as the user gave it (credentials included) — a clearance is bound to this exit.
+    proxy_url: Option<String>,
 }
 
 /// A running Chrome you can drive. Cheap to clone (shared handle).
 #[derive(Clone)]
 pub struct Driver {
     inner: Arc<Inner>,
+}
+
+fn url_host(origin: &str) -> String {
+    origin
+        .split("//")
+        .nth(1)
+        .unwrap_or("")
+        .split(['/', ':'])
+        .next()
+        .unwrap_or("")
+        .to_string()
 }
 
 fn iife(script: &str) -> String {
@@ -90,6 +103,7 @@ impl Driver {
             Some(s) => Some((*s.upstream()).clone()),
             None => config.proxy.as_deref().map(Upstream::parse).transpose()?,
         };
+        let proxy_url = upstream.as_ref().map(|u| u.url_with_auth());
         let mut local_proxy: Option<Arc<LocalProxy>> = None;
         if let Some(u) = &upstream {
             if u.is_auth() || u.scheme == Scheme::Socks5 || session.is_some() {
@@ -153,6 +167,7 @@ impl Driver {
                 session,
                 geo,
                 permissions_granted: AtomicBool::new(false),
+                proxy_url,
             }),
         };
         let init = async {
@@ -648,6 +663,49 @@ impl Driver {
     }
 
     // ---------- files / media ----------
+
+    /// Export this browser session's clearance (CLAUDE.md §4.3.3): the cookies that apply to the current page,
+    /// the exact user agent, the proxy (with credentials) and the origin. Feed it to
+    /// `gc_request::Request::with_clearance` to replay the session over fast HTTP. The cookies only work while
+    /// the IP, user agent and TLS fingerprint stay the same.
+    pub async fn export_clearance(&self) -> Result<gc_utils::Clearance> {
+        let origin = self
+            .run_js("return location.origin", None)
+            .await?
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        if origin.is_empty() || origin == "null" {
+            return Err(Error::Driver(
+                "export_clearance needs a loaded http(s) page (current origin is empty)".into(),
+            ));
+        }
+        let host = url_host(&origin);
+        let cookies = self
+            .get_cookies()
+            .await?
+            .into_iter()
+            .filter_map(|c| {
+                let cookie = gc_utils::ClearanceCookie {
+                    name: c["name"].as_str()?.to_string(),
+                    value: c["value"].as_str()?.to_string(),
+                    domain: c["domain"].as_str()?.to_string(),
+                    path: c["path"].as_str().unwrap_or("/").to_string(),
+                    secure: c["secure"].as_bool().unwrap_or(false),
+                };
+                // keep what a request to this origin would send (any path: the caller picks URLs later)
+                let applies =
+                    gc_utils::Clearance::cookie_applies(&cookie, &host, &cookie.path, true);
+                applies.then_some(cookie)
+            })
+            .collect();
+        Ok(gc_utils::Clearance {
+            cookies,
+            user_agent: self.user_agent().await?,
+            proxy: self.inner.proxy_url.clone(),
+            origin,
+        })
+    }
 
     /// Python: `Driver.save_screenshot(filename)` — `None` uses a timestamped name.
     pub async fn save_screenshot(&self, filename: Option<&str>) -> Result<String> {

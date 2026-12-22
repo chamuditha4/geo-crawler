@@ -31,3 +31,6 @@ output/
 cache/
 error_logs/
 profiles/
+
+# machine-specific cargo env (libclang path)
+.cargo/

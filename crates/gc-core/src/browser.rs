@@ -58,7 +58,7 @@ impl ProxySource {
     pub fn timeline(path: impl AsRef<std::path::Path>) -> Result<Self> {
         Ok(ProxySource::Timeline(ProxyTimeline::from_toml_file(path)?))
     }
-    fn next(&self, data: &Value, cycle: &AtomicUsize) -> Option<String> {
+    pub(crate) fn next(&self, data: &Value, cycle: &AtomicUsize) -> Option<String> {
         match self {
             ProxySource::Timeline(_) => None, // handled through a lease, see `Browser::driver_config`
             ProxySource::None => None,

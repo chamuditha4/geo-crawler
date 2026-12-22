@@ -113,6 +113,12 @@ pub enum Error {
     /// Python: `TimeoutError`
     #[error("{0}")]
     Timeout(String),
+    /// Python: `requests.exceptions.RequestException` (connection, TLS, timeout, ...).
+    #[error("{0}")]
+    Request(String),
+    /// Python: `requests.exceptions.HTTPError` (from `Response.raise_for_status()`).
+    #[error("{message}")]
+    HttpStatus { status: u16, message: String },
     /// Any error raised by user code.
     #[error("{0}")]
     Custom(String),
@@ -132,6 +138,8 @@ pub enum ErrorKind {
     Value,
     Runtime,
     Custom,
+    Request,
+    HttpStatus,
     Driver,
     UnavailableMethod,
     GoogleCookieConsent,
@@ -173,6 +181,8 @@ impl Error {
             Error::Value(_) => ErrorKind::Value,
             Error::Runtime(_) => ErrorKind::Runtime,
             Error::Custom(_) => ErrorKind::Custom,
+            Error::Request(_) => ErrorKind::Request,
+            Error::HttpStatus { .. } => ErrorKind::HttpStatus,
             Error::Driver(_) => ErrorKind::Driver,
             Error::UnavailableMethod(_) => ErrorKind::UnavailableMethod,
             Error::GoogleCookieConsent => ErrorKind::GoogleCookieConsent,

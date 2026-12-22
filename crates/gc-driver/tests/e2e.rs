@@ -400,3 +400,39 @@ async fn sigint_and_sigterm_close_chrome() {
         );
     }
 }
+
+/// Regression: the dead-profile sweep of one launch used to delete the not-yet-visible profile of another launch
+/// that was starting at the same moment (parallel scrapers).
+#[tokio::test]
+#[ignore]
+async fn concurrent_launches_never_lose_their_profile_folder() {
+    let mut tasks = Vec::new();
+    for _ in 0..8 {
+        tasks.push(tokio::spawn(async {
+            let d = Driver::new(cfg()).await.unwrap();
+            let profile = d.config().profile_directory.clone();
+            assert!(
+                profile.exists(),
+                "profile folder vanished during startup: {profile:?}"
+            );
+            d.get("data:text/html,<h1>ok</h1>").await.unwrap();
+            assert_eq!(d.get_text("h1", None).await.unwrap(), "ok");
+            // still there after the sweeps of the other launches had time to run
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            assert!(
+                profile.exists(),
+                "profile folder deleted while the browser was running"
+            );
+            let pid = d.browser().pid();
+            d.close().await;
+            pid
+        }));
+    }
+    let mut pids = Vec::new();
+    for t in tasks {
+        pids.push(t.await.unwrap());
+    }
+    for pid in pids {
+        assert!(wait_gone(pid).await, "Chrome {pid} survived close()");
+    }
+}

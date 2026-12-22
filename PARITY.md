@@ -40,3 +40,18 @@
 | WebRTC | not handled | `ProxyOnly` by default, `Default` is overruled behind a proxy | CLAUDE.md §5.1. |
 | Geo-sync | not present | timezone / locale / `Accept-Language` / geolocation follow the proxy exit | CLAUDE.md §5.2. |
 | `ProxySource::timeline("proxies.toml")` | n/a | returns `Result<ProxySource>` (needs `?`) | Loading a file can fail. |
+| `@request` / `Request` identity | `botasaurus-requests` (Go `tls-client`): random UA/OS per session, random subset of headers | one coherent identity (TLS + HTTP/2 + headers + client hints) of a real Chrome/Firefox version and OS; verified byte-for-byte against the installed Chrome | CLAUDE.md §7 ("headers must match the browser, OS and version"). Python's random header subsets are a fingerprint. |
+| `Request` OS | random of windows/mac/linux per session, uniform | weighted 72/20/8 (Windows/Mac/Linux), fixed per `Request` | Matches real desktop traffic. |
+| `@request` scraper signature | `def f(request, data[, metadata])` | `async fn(Request, D)` — `Request` by value (a cheap handle) | A closure's future cannot borrow its argument. |
+| `Request` connection reuse | a new session per call | shared pool/TLS-session cache, `.isolated()` for per-identity pools (automatic with proxy session / clearance) | Speed and RAM (CLAUDE.md §10), without linking identities. |
+| `Response.text` | requests' encoding guess | charset from `Content-Type`, UTF-8 default (invalid bytes become U+FFFD) | — |
+| Response size | unbounded | 256 MiB cap, configurable | RAM safety. |
+| `IPUtils.get_ip` | retries forever | 5 rounds then an error | No infinite loop. |
+| `IPUtils` cache file | inside the package dir | `botasaurus_storage.json` in the cwd | A Rust crate has no writable package dir. |
+| `Sitemap(...)` | network I/O in `__init__` | `Sitemap::new(...).await` | Async. |
+| `Sitemap` cache of revisited sitemaps | caches `[]` for a sitemap seen twice in one run (can overwrite the real result) | never caches that shortcut | Python bug. |
+| `Sitemap` gzip detection | `.gz` suffix or `gzip` content type | same, plus gzip magic bytes win over headers | Python raises when the HTTP layer already inflated a `Content-Encoding: gzip` body. |
+| `Links.get()` / `Sitemap.links()` result | `list[str]` | `Vec<Option<String>>` | An extractor can yield `None` (Python keeps it too). |
+| `cl.select` etc. | dynamic Python values | `serde_json::Value`, `Key::{Name, Index}` | Rust typing; behaviour pinned by 186 golden calls. |
+| Non-ASCII digits in `extract_number(s)` | all Unicode `Nd` | the ~35 most common digit blocks | Table-based, no extra dependency. |
+| Dead temp-profile sweep | deletes any `<tmp>/bota/<port>_*` whose port has no Chrome | additionally skips profiles claimed by a live config and anything younger than 60 s | Python's version can delete a starting browser's profile (race found by our concurrency test). |

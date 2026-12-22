@@ -7,6 +7,7 @@ pub mod dyn_opt;
 pub mod error_logs;
 pub mod output;
 pub mod par;
+pub mod requests;
 pub mod runner;
 #[cfg(any(feature = "sqlite", feature = "postgres"))]
 pub mod storage_sql;
@@ -19,6 +20,7 @@ pub use gc_proxy::{ProxySession, ProxyTimeline, Strategy, TimelineConfig};
 pub use gc_stealth::WebRtcPolicy;
 pub use gc_utils::{Error, ErrorKind, Format, Result};
 pub use output::OutputSpec;
+pub use requests::{Requests, RequestsOptions};
 pub use runner::{AsyncQueue, AsyncResult};
 #[cfg(feature = "postgres")]
 pub use storage_sql::PostgresCacheStorage;

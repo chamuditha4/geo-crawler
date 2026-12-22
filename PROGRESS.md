@@ -161,7 +161,74 @@ Known limits (honest)
 - With `reuse_driver` a pooled browser keeps its proxy lease until `scraper.close()`; failures/bans are reported immediately.
 - `@request` / `IPUtils` / sitemap fetcher do not take a `ProxySource` yet (Phase 5).
 
-## Phase 5 — gc-request (wreq), `@request`, cl, links, sitemap, soupify, IPUtils — NOT STARTED
+## Phase 5 — gc-request, `@request` runner, cl, links, sitemap, soupify, IPUtils — DONE
+
+Gates on the final tree: fmt, clippy `--workspace --all-targets --features e2e -D warnings`, `cargo test --workspace`, and
+`GC_TEST_PROXY=... cargo test --workspace --features e2e -- --ignored` (46 browser/network tests, all pass; no Chrome or profile
+left behind). (The AWS-heavy `--all-features` clippy/test build was not repeated this round — disk — since `s3`/`postgres` code was not touched.)
+
+### Build setup (needed for `wreq`/BoringSSL; NOT committed)
+`wreq` builds BoringSSL with gcc + cmake, but its bindings need **libclang**, and this machine has no clang and no sudo. Setup used:
+`python3 -m pip install --user libclang`, then an untracked `.cargo/config.toml` (git-ignored) with
+`LIBCLANG_PATH=<site-packages>/clang/native` and `BINDGEN_EXTRA_CLANG_ARGS=-I/usr/lib/gcc/x86_64-linux-gnu/12/include`.
+On a machine with `sudo apt install clang libclang-dev` none of this is needed.
+
+### What exists
+- `gc-request`
+  - `Request` (Python `Request` kwargs: params, form/raw/json bodies, headers, cookies, timeout=30, allow_redirects, verify, browser
+    (default firefox like Python), os, referer (Google default for GET), user_agent, proxy), `Response` (`status_code`, `headers`,
+    `url`, `content`, `text`, `json`, `ok`, `reason`, `raise_for_status` with requests' exact message, `cookies`, `links`,
+    `get_next_data`, `get_next_page_props`, `soup`), body size cap (RAM), shared connection pool or `.isolated()`.
+  - **Identity**: TLS ClientHello + HTTP/2 settings from `wreq-util`'s real-browser profiles (Chrome 100-149, Firefox 109-151), with
+    the header set, values and wire order built by us per browser/version/OS and request style (page load vs `fetch()` GET/POST).
+  - Proxy Timeline sessions (current upstream per request; HTTP 403/429 from the site ban the lease), `with_clearance` (cookies +
+    UA + proxy + the matching Chrome TLS/HTTP2 profile), `IPUtils::get_ip` / `get_ip_info`, `Sitemap`.
+  - `Driver::export_clearance()` in gc-driver (CLAUDE.md §4.3.3) — verified with a strict local gate (see below).
+- `@request` runner `Requests` (gc-core): every option of `@request`, per-attempt `Request` with its own proxy (single / cycled list /
+  fn / Timeline lease) and user agent, built on the `@task` machinery (cache, retry, parallel, output, error logs, `run_async`, `async_queue`).
+  `use_stealth` accepted with Python's exact deprecation message.
+- `gc-utils`: `soupify`/`Soup` (select, select_one, text, attr...), `cl` (all of `cl.py`), `links` (`Links`, `Filters`, `Extractors`),
+  `LocalStorage`, `Clearance`.
+
+### How it was verified (not just "it compiles")
+- **Real Chrome as the oracle** (`tests/fingerprint_e2e.rs`): the installed Chrome 132 and our `Request` both hit `tls.peet.ws`.
+  **JA4 identical** (`t13d1516h2_8daaf6152771_02713d6af862`), cipher list, extension set, groups, **HTTP/2 SETTINGS/WINDOW_UPDATE/
+  PRIORITY/pseudo-header order identical**, and header names + order + values identical for a page load and for three `fetch()` shapes
+  (POST+JSON, GET with Accept, plain GET). Through your proxy the IP changes and the fingerprint does not.
+- **Golden tests against the real Python code**: `cl.py` (186 recorded calls), `links.py` (31 filters x 20 URLs, 9 extractors x 20 URLs,
+  5 pipelines), `sitemap_parser_utils.py` (lxml-xml parsing, robots rules, `clean_url`, gunzip). Generators in `tests/fixtures/gen/`.
+- Local servers for everything else: wire-level header echo, redirects, timeouts, size cap, cookies/clearance matching, sitemap crawl
+  (robots discovery, index, gzip, 404, cycle, entities/CDATA, cache behaviour), runner semantics incl. a 403 over a real proxy hop.
+- Real web: MDN sitemap 68,130 URLs over 11 files; sitemaps.org 84 URLs; `IPUtils` agrees with an independent lookup.
+- Clearance handoff: one browser visit, then 100 gated requests in 133 ms; the same gate rejects a plain client, a mismatched UA and a
+  Firefox identity.
+
+### Bugs found by the tests (all fixed)
+1. `wreq`'s `RequestBuilder::header()` **appends** (its docs say "replaces"): two `User-Agent` and two `sec-fetch-site` lines on the wire.
+2. `wreq-util`'s Chrome 132 profile used the **ALPS codepoint of Chrome 133** (extension 17613; real 132 sends 17513). Fixed per version.
+3. `wreq-util` header sets are not the browser's: no `upgrade-insecure-requests` / `sec-fetch-user`, `accept-encoding` last and with
+   `wreq`'s own value (`zstd,gzip,deflate,br`) instead of Chrome's `gzip, deflate, br, zstd`. Replaced by our own ordered builder.
+4. A shared client resumes **TLS sessions across proxies/identities** (`pre_shared_key` in the ClientHello is a linking signal) ->
+   `.isolated()`, automatic with a proxy session or clearance.
+5. Dead-profile sweep race (Phase 2 code): concurrent launches could delete each other's brand-new profile folder. Now claimed
+   profiles and anything younger than 60 s are never touched; regression test launches 8 Chromes at once.
+6. `cl` port gaps found by the goldens: Unicode digits in `extract_number(s)`, `urlparse` scheme handling (`mailto:`), `urlunparse` for
+   relative URLs, Python's `last_segment_equals(list)` quirk.
+
+### Known limits (honest)
+- **Firefox profiles are unverified**: no Firefox is installed here, so its header order/values come from knowledge of Firefox, not from
+  an oracle. TLS/HTTP/2 come from `wreq-util`. Chrome is the verified path.
+- Chrome's `fetch()` header order has three observed shapes (POST+body, GET+Accept, plain GET). Other combinations (e.g. POST with a custom
+  Accept, multipart) fall back to the nearest shape and are unverified.
+- `Response.history` (redirect chain) and a persistent cookie jar across calls are not implemented (Python's `Request` is stateless per call too).
+- Chrome profiles exist for versions 100-149 only; a clearance from a newer/older browser uses the nearest profile at or below its version.
+- `IPUtils::get_ip` gives up after 5 rounds (Python retries forever).
+- A rotating residential gateway occasionally drops a connection mid-body (~1 in 9 here): use `max_retry`.
+- **Geolocation databases disagree about residential proxy ranges**: for the same provider `ip-api.com` (used by geo-sync) says
+  Dallas / `America/Chicago` while `ipinfo.io` says New York / `America/New_York`. A leak-test site using another database can see a
+  1-hour timezone mismatch. Possible fix (not done): query two databases and pick consensus, or let the user pin the timezone.
+- The sitemap cache shares Python's `cache/sitemap/` layout but not Python's bug of caching `[]` for an already-visited sitemap.
+
 ## Phase 6a/6b/6c — rest of Driver API, human behaviour, bot detection + Cloudflare — NOT STARTED
 ## Phase 7 — macros, blocking facade, benchmarks — NOT STARTED
 ## Phase 8 — PyO3 bindings — NOT STARTED

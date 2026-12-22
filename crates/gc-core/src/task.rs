@@ -68,8 +68,8 @@ impl IntoTaskOutput for () {
     }
 }
 
-type BoxFut = Pin<Box<dyn Future<Output = Result<TaskOutput>> + Send>>;
-type Handler = Arc<dyn Fn(Value, Value) -> BoxFut + Send + Sync>;
+pub(crate) type BoxFut = Pin<Box<dyn Future<Output = Result<TaskOutput>> + Send>>;
+pub(crate) type Handler = Arc<dyn Fn(Value, Value) -> BoxFut + Send + Sync>;
 
 /// Every `@task` option (Python names). All overridable per call.
 #[derive(Clone)]
@@ -289,7 +289,7 @@ impl Task {
         Self::from_handler(name, handler)
     }
 
-    fn from_handler(name: String, handler: Handler) -> Self {
+    pub(crate) fn from_handler(name: String, handler: Handler) -> Self {
         Self {
             inner: Arc::new(Inner {
                 name,

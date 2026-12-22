@@ -112,6 +112,32 @@ impl Upstream {
         format!("{}://{}:{}", self.scheme_str(), self.host, self.port)
     }
 
+    /// `scheme://user:pass@host:port` with the credentials percent-encoded (for clients that take the
+    /// credentials in the URL, like the HTTP client in `gc-request`).
+    pub fn url_with_auth(&self) -> String {
+        fn enc(s: &str) -> String {
+            s.bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                        (b as char).to_string()
+                    }
+                    _ => format!("%{b:02X}"),
+                })
+                .collect()
+        }
+        match &self.auth {
+            Some((u, p)) => format!(
+                "{}://{}:{}@{}:{}",
+                self.scheme_str(),
+                enc(u),
+                enc(p),
+                self.host,
+                self.port
+            ),
+            None => self.without_auth(),
+        }
+    }
+
     pub(crate) fn basic_header(&self) -> Option<String> {
         self.auth
             .as_ref()
@@ -167,6 +193,17 @@ mod tests {
             Err(Error::Unimplemented(_))
         ));
         assert!(Upstream::parse("http://nohost").is_err());
+    }
+
+    #[test]
+    fn url_with_auth_roundtrips() {
+        let u = Upstream::parse("http://us%40er:p%3Aw%2Fd@h.example:9").unwrap();
+        assert_eq!(u.auth, Some(("us@er".into(), "p:w/d".into())));
+        assert_eq!(Upstream::parse(&u.url_with_auth()).unwrap(), u);
+        assert_eq!(
+            Upstream::parse("socks5://h:1").unwrap().url_with_auth(),
+            "socks5://h:1"
+        );
     }
 
     #[test]

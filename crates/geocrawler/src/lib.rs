@@ -2,14 +2,16 @@
 
 pub use gc_core as core;
 pub use gc_utils::{bt, env, py_json_dumps, Error, ErrorKind, Format, Result};
+pub use gc_utils::{cl, links, soupify, LocalStorage, Soup};
 
 pub mod prelude {
     pub use gc_core::{
         Browser, BrowserOptions, Cache, CacheMode, CacheStorage, DontCache, Dyn, FileCacheStorage,
-        OutputSpec, ProxySession, ProxySource, ProxyTimeline, Strategy, Task, TaskOptions,
-        TaskOutput, TimelineConfig, WebRtcPolicy,
+        OutputSpec, ProxySession, ProxySource, ProxyTimeline, Requests, RequestsOptions, Strategy,
+        Task, TaskOptions, TaskOutput, TimelineConfig, WebRtcPolicy,
     };
     pub use gc_driver::{Driver, DriverConfig, Element, Tab, UserAgent, Wait, WindowSize};
+    pub use gc_request::{BrowserKind, IPUtils, Os, Request, Response, Sitemap};
     pub use gc_utils::{bt, Error, ErrorKind, Format, Result};
     pub use serde_json::{json, Value};
 }

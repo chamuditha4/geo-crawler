@@ -239,6 +239,57 @@ pub fn absolute_profile_path(profile: &str) -> Result<PathBuf> {
     }
 }
 
+/// Temp-profile folders that belong to a live `ResolvedConfig` of this process. The dead-profile sweep must never
+/// touch them: between `resolve()` and Chrome appearing in `/proc` a profile looks abandoned but is not.
+static CLAIMED_PROFILES: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+    std::sync::Mutex::new(None);
+
+pub(crate) fn claimed_profiles() -> std::collections::HashSet<String> {
+    CLAIMED_PROFILES.lock().unwrap().clone().unwrap_or_default()
+}
+
+fn claim_profile(dir: &Path) {
+    if let Some(n) = dir.file_name() {
+        CLAIMED_PROFILES
+            .lock()
+            .unwrap()
+            .get_or_insert_with(Default::default)
+            .insert(n.to_string_lossy().into_owned());
+    }
+}
+
+fn release_profile(dir: &Path) {
+    if let Some(n) = dir.file_name() {
+        if let Some(set) = CLAIMED_PROFILES.lock().unwrap().as_mut() {
+            set.remove(n.to_string_lossy().as_ref());
+        }
+    }
+}
+
+/// Which `<tmp>/bota/<port>_*` folders are safe to delete? A folder qualifies only if it is not claimed by a live
+/// config of this process, is at least `min_age` old (another process may be starting its browser right now) and
+/// no Chrome is listening on its port. Pure, so the race it prevents is unit-tested.
+pub fn select_dead_profiles(
+    entries: &[(String, std::time::Duration)],
+    live_ports: &std::collections::HashSet<u16>,
+    claimed: &std::collections::HashSet<String>,
+    min_age: std::time::Duration,
+) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|(name, age)| {
+            !claimed.contains(name)
+                && *age >= min_age
+                && name
+                    .split('_')
+                    .next()
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .is_some_and(|port| !live_ports.contains(&port))
+        })
+        .map(|(n, _)| n.clone())
+        .collect()
+}
+
 /// Python: `temp_profile_dir(port)` — `<tmp>/bota/<port>_<random>`.
 fn temp_profile_dir(port: u16) -> Result<PathBuf> {
     use rand::distr::{Alphanumeric, SampleString};
@@ -249,6 +300,7 @@ fn temp_profile_dir(port: u16) -> Result<PathBuf> {
         Alphanumeric.sample_string(&mut rand::rng(), 8)
     ));
     std::fs::create_dir(&dir)?;
+    claim_profile(&dir);
     Ok(dir)
 }
 
@@ -300,6 +352,14 @@ pub struct ResolvedConfig {
     /// The WebRTC policy actually applied (after the proxy rules) and the warning if it was changed.
     pub webrtc: WebRtcPolicy,
     pub webrtc_warning: Option<&'static str>,
+}
+
+impl Drop for ResolvedConfig {
+    fn drop(&mut self) {
+        if self.is_temporary_profile {
+            release_profile(&self.profile_directory);
+        }
+    }
 }
 
 impl DriverConfig {
@@ -543,6 +603,45 @@ mod tests {
         assert!(a.contains(&"--window-size=1280,720".to_string()));
         assert!(a.contains(&"--user-agent=UA/1".to_string()));
         assert!(a.last().unwrap().starts_with("--user-data-dir="));
+    }
+
+    #[test]
+    fn the_sweep_never_selects_claimed_young_or_live_profiles() {
+        use std::collections::HashSet;
+        use std::time::Duration;
+        let min = Duration::from_secs(60);
+        let entries = vec![
+            ("50001_claimed".to_string(), Duration::from_secs(3600)), // old but belongs to a live config
+            ("50002_young".to_string(), Duration::from_secs(2)), // being created right now (maybe by another process)
+            ("50003_live".to_string(), Duration::from_secs(3600)), // Chrome is listening on 50003
+            ("50004_dead".to_string(), Duration::from_secs(3600)), // the only one that is garbage
+            ("not_a_port".to_string(), Duration::from_secs(3600)), // unknown layout: leave it alone
+        ];
+        let claimed: HashSet<String> = ["50001_claimed".to_string()].into();
+        let live: HashSet<u16> = [50003].into();
+        assert_eq!(
+            select_dead_profiles(&entries, &live, &claimed, min),
+            ["50004_dead"]
+        );
+    }
+
+    #[test]
+    fn a_resolved_config_protects_its_profile_until_it_is_dropped() {
+        let r = cfg(|_| {});
+        let name = r
+            .profile_directory
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            claimed_profiles().contains(&name),
+            "claimed while the config lives"
+        );
+        let dir = r.profile_directory.clone();
+        drop(r);
+        assert!(!claimed_profiles().contains(&name), "released on drop");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

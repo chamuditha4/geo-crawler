@@ -8,6 +8,7 @@ license.workspace = true
 gc-utils.workspace = true
 gc-driver.workspace = true
 gc-proxy.workspace = true
+gc-request.workspace = true
 gc-stealth.workspace = true
 serde.workspace = true
 serde_json.workspace = true

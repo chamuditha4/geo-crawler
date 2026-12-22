@@ -8,6 +8,7 @@ license.workspace = true
 gc-utils.workspace = true
 gc-core.workspace = true
 gc-driver.workspace = true
+gc-request.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
@@ -18,6 +19,14 @@ anyhow = "1"
 [[example]]
 name = "task"
 path = "../../examples/task.rs"
+
+[[example]]
+name = "request"
+path = "../../examples/request.rs"
+
+[[example]]
+name = "sitemap"
+path = "../../examples/sitemap.rs"
 
 [[example]]
 name = "browser"

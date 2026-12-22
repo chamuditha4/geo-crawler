@@ -6,6 +6,12 @@ license.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+serde.workspace = true
+scraper.workspace = true
+regex.workspace = true
+rand.workspace = true
+base64.workspace = true
+url.workspace = true
 thiserror.workspace = true
 csv.workspace = true
 rust_xlsxwriter.workspace = true
