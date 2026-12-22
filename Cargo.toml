@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gc-utils", "crates/gc-cdp", "crates/gc-proxy", "crates/gc-request", "crates/gc-stealth", "crates/gc-driver", "crates/gc-core", "crates/geocrawler"]
+members = ["crates/gc-utils", "crates/gc-cdp", "crates/gc-proxy", "crates/gc-request", "crates/gc-stealth", "crates/gc-driver", "crates/gc-core", "crates/gc-macros", "crates/geocrawler"]
 
 [workspace.package]
 version = "0.1.0"
@@ -52,6 +52,7 @@ gc-cdp = { path = "crates/gc-cdp" }
 gc-driver = { path = "crates/gc-driver" }
 gc-utils = { path = "crates/gc-utils" }
 gc-core = { path = "crates/gc-core" }
+gc-macros = { path = "crates/gc-macros" }
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

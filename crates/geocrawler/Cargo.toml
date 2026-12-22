@@ -9,12 +9,16 @@ gc-utils.workspace = true
 gc-core.workspace = true
 gc-driver.workspace = true
 gc-request.workspace = true
+gc-macros.workspace = true
 serde_json.workspace = true
+serde.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
 serde_json.workspace = true
 anyhow = "1"
+tempfile.workspace = true
 
 [[example]]
 name = "task"
@@ -33,5 +37,21 @@ name = "cloudflare"
 path = "../../examples/cloudflare.rs"
 
 [[example]]
+name = "bench_server"
+path = "../../examples/bench_server.rs"
+
+[[example]]
 name = "browser"
 path = "../../examples/browser.rs"
+
+[dev-dependencies.criterion]
+version = "0.5"
+default-features = false
+features = ["async_tokio", "cargo_bench_support"]
+
+[dev-dependencies.axum]
+workspace = true
+
+[[bench]]
+name = "core"
+harness = false

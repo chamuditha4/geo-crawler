@@ -117,6 +117,25 @@ fn path_from_hash(fn_name: &str, hash: &str) -> PathBuf {
     fn_dir(fn_name).join(format!("{hash}.json"))
 }
 
+/// Entries up to this size are read/written inline (a stat or a tiny read/write takes a few µs; hopping to tokio's
+/// blocking pool costs ~40 µs, which dominated single lookups in `BENCHMARKS.md`). Bigger ones, and every
+/// directory scan or batch, still go through `tokio::fs` so the runtime is never held for long.
+const INLINE_MAX: u64 = 32 * 1024;
+
+/// Inline read of a small entry; `None` = missing or corrupted (the file is deleted, like `read_checked`).
+fn read_checked_inline(path: &PathBuf) -> Option<Value> {
+    match std::fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    {
+        Some(v) => Some(v),
+        None => {
+            let _ = std::fs::remove_file(path);
+            None
+        }
+    }
+}
+
 /// Read + parse. Corrupted/missing files are deleted and reported as `None`.
 async fn read_checked(path: &PathBuf) -> Option<Value> {
     match tokio::fs::read(path).await {
@@ -153,14 +172,22 @@ async fn ensure_dirs(fn_name: &str) -> Result<()> {
 /// Atomic write (temp file + rename) so a Ctrl-C never leaves a half-written entry.
 async fn write_json_atomic(data: &Value, path: &PathBuf) -> Result<()> {
     let body = py_json_dumps(data);
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await?;
-    }
     let tmp = path.with_extension(format!(
         "tmp{}-{}",
         std::process::id(),
         TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
+    if body.len() as u64 <= INLINE_MAX {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&tmp, body)?;
+        std::fs::rename(&tmp, path)?;
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
     tokio::fs::write(&tmp, body).await?;
     tokio::fs::rename(&tmp, path).await?;
     Ok(())
@@ -230,9 +257,7 @@ impl Cache {
     /// Python: `Cache.has(func, key_data)`
     pub async fn has(fn_name: &str, key: &Value) -> Result<bool> {
         ensure_dirs(fn_name).await?;
-        Ok(tokio::fs::try_exists(cache_path(fn_name, key))
-            .await
-            .unwrap_or(false))
+        Ok(std::fs::metadata(cache_path(fn_name, key)).is_ok())
     }
 
     /// Python: `Cache.get(func, key_data, raise_exception=True)`.
@@ -257,10 +282,11 @@ impl Cache {
         }
         ensure_dirs(fn_name).await?;
         let path = cache_path(fn_name, key);
-        if tokio::fs::try_exists(&path).await.unwrap_or(false) {
-            return Ok(read_checked(&path).await);
+        match std::fs::metadata(&path) {
+            Ok(m) if m.len() <= INLINE_MAX => Ok(read_checked_inline(&path)),
+            Ok(_) => Ok(read_checked(&path).await),
+            Err(_) => Ok(None),
         }
-        Ok(None)
     }
 
     /// Python: `Cache.get_item_by_hash(func, hash, raise_exception=True)`

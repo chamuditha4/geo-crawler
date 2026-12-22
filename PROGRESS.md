@@ -395,6 +395,31 @@ screenshots to `target/e2e/` on failure).
 - `(hover: hover)` / `(pointer: fine)` are false in headless Chrome (a desktop-impossible value); neither
   `--blink-settings` nor `Emulation.setEmulatedMedia` changes it, and a JS patch is not allowed by §4.5. It did not
   matter for the demos (tested), but it is a known tell.
-## Phase 7 — macros, blocking facade, benchmarks — NOT STARTED
+## Phase 7 — macros, blocking facade, benchmarks — DONE
+
+### Done
+- `gc-macros`: `#[browser(..)]`, `#[request(..)]`, `#[task(..)]`. The attribute turns the function into one that returns the
+  configured scraper (`scrape_heading().run(data).await`); every `key = value` is the builder call `.key(value)`, a bare
+  `key` is `.key(true)`, closures map to the `*_fn` variants, `output = None | "name" | fn` map like Python, a third
+  parameter selects the metadata constructor, the function's name is the cache namespace/output file. Tests
+  (`crates/geocrawler/tests/macros.rs`) check retry, cache folder name, metadata, closures, raise_exception, `@request`
+  and (without launching Chrome) that `@browser` applies its options.
+- `geocrawler::blocking`: `Driver` and `Element` mirror all 166 non-generic async methods (generated from the source
+  signatures by `tools/gen_blocking.py`; generic ones and `new/close` are hand-written; sync methods via `Deref`);
+  `Browser` / `Requests` / `Task` take **sync closures** run on `spawn_blocking` (a slow user function never blocks the
+  runtime; 4×300 ms items finish in < 0.9 s with `parallel(4)`); `block_on` works from a plain thread (global runtime), a
+  multi-thread worker and a blocking thread.
+- Gates run: `cargo fmt --check`, `cargo clippy --workspace --all-targets --features e2e -- -D warnings` clean; the new
+  unit/integration tests pass.
+
+### Benchmarks (`BENCHMARKS.md`, `crates/geocrawler/benches/core.rs`, `benchmarks/py_bench.py`)
+Measured, Rust vs Python on the same machine and the same local server: parsing 45× faster, `cl` 6–17×, 1000 concurrent
+GETs 32× (client overhead only, loopback), cache key 2.4×, parallel cache existence checks 4.3×. **Single cache file
+operations are slower in Rust (1.2–2.3×)** because each hops to tokio's blocking pool; documented, not hidden.
+
+### Gates
+`cargo fmt --check`, `cargo clippy --workspace --all-targets --features e2e -- -D warnings`, `cargo test --workspace` and
+`cargo test --workspace --features e2e -- --ignored` (real proxy, real Cloudflare demos) all pass. (A doc example marked
+`ignore` is *run* by `-- --ignored`; the macro docs now use `text` blocks.)
 ## Phase 8 — PyO3 bindings — NOT STARTED
 ## Phase 9 — server/UI/API — only after the user confirms

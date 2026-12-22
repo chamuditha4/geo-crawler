@@ -99,4 +99,6 @@
 | Headless `screen` size | 800×600 | main frame reports ≥ 1920×1080 and never less than the window | A screen smaller than the window is impossible on a desktop. (Cross-site frames still report 800×600.) |
 | `bypass_cloudflare` | `bool` | `Option<CloudflareMode>` (`GetOptions::bypass(true | mode)`); driver-level default `cloudflare` | CLAUDE.md §4.3.3. |
 | Messages | printed | printed and kept in `Driver::cloudflare_log()` | Testability. |
+| Decorators | `@browser(...) def f(driver, data)` — `f(data)` runs it | `#[browser(...)] async fn f(..)` — `f()` returns the configured scraper, `f().run(data).await` runs it | A Rust attribute cannot change a function's signature to "takes the data and runs"; the builder is returned so it can still be tweaked per call. |
+| Blocking API | everything is sync | `geocrawler::blocking`: sync mirrors of `Driver`/`Element`, sync-closure runners on `spawn_blocking` | CLAUDE.md §2/§10. `block_on` must not be called from a current-thread runtime's own thread. |
 

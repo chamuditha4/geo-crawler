@@ -6,6 +6,10 @@ pub use gc_driver::{CloudflareMode, CloudflareTimings, Opponent};
 pub use gc_utils::{bt, env, py_json_dumps, Error, ErrorKind, Format, Result};
 pub use gc_utils::{cl, links, soupify, LocalStorage, Soup};
 
+pub use gc_macros::{browser, request, task};
+
+pub mod blocking;
+
 pub mod prelude {
     pub use gc_core::{
         Browser, BrowserOptions, Cache, CacheMode, CacheStorage, DontCache, Dyn, FileCacheStorage,
@@ -17,6 +21,7 @@ pub mod prelude {
         Profile, Profiles, Rect, RequestOpts, Responses, ScrollStyle, SelectBy, Tab, TypingStyle,
         UserAgent, Wait, WindowSize,
     };
+    pub use gc_macros::{browser, request, task};
     pub use gc_request::{BrowserKind, IPUtils, Os, Request, Response, Sitemap};
     pub use gc_utils::{bt, Error, ErrorKind, Format, Result};
     pub use serde_json::{json, Value};
