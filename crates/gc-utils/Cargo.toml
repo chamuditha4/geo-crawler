@@ -1,0 +1,25 @@
+[package]
+name = "gc-utils"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+csv.workspace = true
+rust_xlsxwriter.workspace = true
+calamine.workspace = true
+chrono.workspace = true
+zip.workspace = true
+tokio = { workspace = true, optional = true }
+aws-config = { workspace = true, optional = true }
+aws-sdk-s3 = { workspace = true, optional = true }
+
+[features]
+default = []
+# Python: upload_to_s3 / download_from_s3
+s3 = ["dep:aws-config", "dep:aws-sdk-s3", "dep:tokio"]
+
+[dev-dependencies]
+tempfile.workspace = true

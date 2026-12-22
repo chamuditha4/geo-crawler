@@ -1,0 +1,19 @@
+[package]
+name = "geocrawler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gc-utils.workspace = true
+gc-core.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+serde_json.workspace = true
+anyhow = "1"
+
+[[example]]
+name = "task"
+path = "../../examples/task.rs"

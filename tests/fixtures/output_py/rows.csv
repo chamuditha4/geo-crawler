@@ -1,0 +1,5 @@
+name,age,ok,score,tags,meta,note,extra,url,city
+Alice,30,True,1.5,"[""a"", ""b""]","{""k"": ""v""}",,,,
+"Bob, ""B""",,False,1e+16,,,,"line1
+line2",https://example.com,
+é😀,7,,,,,,,,

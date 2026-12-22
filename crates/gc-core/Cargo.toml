@@ -1,0 +1,28 @@
+[package]
+name = "gc-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gc-utils.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+md-5.workspace = true
+tokio.workspace = true
+async-trait.workspace = true
+chrono.workspace = true
+rand.workspace = true
+tracing.workspace = true
+sha2 = { version = "0.10", optional = true }
+rusqlite = { workspace = true, optional = true }
+tokio-postgres = { workspace = true, optional = true }
+
+[features]
+default = []
+# Python: sqlite-cache-storage / pg-cache-storage
+sqlite = ["dep:rusqlite", "dep:sha2"]
+postgres = ["dep:tokio-postgres", "dep:sha2"]
+
+[dev-dependencies]
+tempfile.workspace = true

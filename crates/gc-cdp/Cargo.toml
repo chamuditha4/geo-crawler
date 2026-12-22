@@ -1,0 +1,13 @@
+[package]
+name = "gc-cdp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gc-utils.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
