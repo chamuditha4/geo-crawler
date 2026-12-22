@@ -342,7 +342,59 @@ Phase 6b. `get_bot_detected_by`, `is_bot_detected[_by_cloudflare]`, `detect_and_
 - Parity with Python's event stream was verified by reading the Python code and by unit/golden tests of the maths; Python
   itself cannot be run here (its package needs the missing `deprecated` module and a Chrome driver stack), so there is no
   side-by-side recording.
-## Phase 6c — bot detection + Cloudflare — NOT STARTED
+## Phase 6c — bot detection + Cloudflare — DONE (verified against the real Cloudflare)
+
+### What exists (`crates/gc-driver/src/cloudflare/`)
+- `detect.rs` — `Opponent` (`"Cloudflare"` / `"PerimeterX"`), `get_bot_detected_by()` in Python's order (title, visible
+  Turnstile with the `:not(#cf-invisible-turnstile …)` selector, PerimeterX text), `is_bot_detected[_by_cloudflare]`,
+  ray id, Turnstile host, widget content, checkbox, success/failure/"taking longer" checks.
+- `full_page.rs`, `widget.rs`, `wait.rs` — Python's state machines ported branch by branch with `CloudflareTimings`
+  (defaults = Python's 0.75 s / 16 s / 1 s / 30 s / 12 s …) and byte-identical messages; hidden-cursor jump + click.
+- `mod.rs` — all seven `CloudflareMode`s (`Off`, `Auto`, `FullPageOnly`, `WidgetOnly`, `WaitOnly{timeout}`, `Manual`,
+  `AutoThenManual`; `Manual*` act like `Auto` in production), `detect_and_bypass_cloudflare[_with]`,
+  `prompt_to_solve_captcha` (banner + beep), `get_turnstile_token` / `wait_for_turnstile_token`, `cloudflare_log()`.
+  A `CloudflareDetectionException` also bans the current Proxy Timeline lease (the retry gets another proxy).
+- Navigation: `GetOptions::bypass(true | mode)`; scraper/driver option `cloudflare` (default `Off`) applies to every
+  navigation unless the call says otherwise.
+- Clearance handoff: `examples/cloudflare.rs` — one browser solve, then 100 plain-HTTP requests with the exported clearance.
+
+### Verified against the real thing (nopecha.com demos, headless Chrome 132)
+- Full-page interstitial: **solved 3/3**, then `export_clearance()` → **100/100 HTTP requests passed the wall**
+  (browser solve ≈ 10 s, 100 requests ≈ 6.5 s over the real network).
+- Turnstile widget demo: solved 3/3, token received.
+- Via the user's proxy gateway the interstitial stays on "Verifying…" for > 16 s (slow/low-reputation exit): the solver
+  gives up with Python's message; `CloudflareMode::WaitOnly` is the mode for that case. Not fixable on our side.
+
+### The bug the real site exposed (and why it matters beyond Cloudflare)
+Headless failed 5/5, headful (Xvfb) passed. Comparing 40+ fingerprint properties between the two found nothing, until the
+user agent was read **inside the cross-site iframe**: it said `HeadlessChrome/132` (and an 800 px screen). Cross-site
+iframes and workers are separate CDP targets; `Network.setUserAgentOverride` on the page never reached them, and
+Turnstile runs in exactly that iframe. Fix: `Target.setAutoAttach` (flat sessions, `waitForDebuggerOnStart`) on every
+tab; each child target — nested ones included — gets the page's UA/metadata, timezone, locale, geolocation overrides
+before it runs and is then resumed. After the fix headless passes 3/3. (Python's botasaurus has this leak.)
+
+Other real-site findings, all fixed: the real Turnstile host is a *sibling* of the response `<input>` inside its parent
+(Python finds it by hit-testing, we search the parent's subtree); a page can hold an invisible auto-widget before the
+visible one (we pick the first with a box); Cloudflare now randomises element ids, so `#success`/`#fail` no longer exist
+(we keep them and add the stable "Success!" / "Verification failed" panels and the filled token input).
+
+### Tests
+`tests/cloudflare_e2e.rs` (7 tests, fake pages that mirror the real structure: closed shadow root → cross-site iframe →
+closed shadow root with the checkbox): detection incl. invisible Turnstile and PerimeterX; full-page solve with a
+trusted click and restored cursor settings; every failure branch with Python's exact message under shrunken timings;
+widget ok / fail / slow / no checkbox; coordinate click on an uninspectable widget (position asserted ±5 px); every
+mode (FullPageOnly/WidgetOnly/WaitOnly/Manual/AutoThenManual); ban reported on the lease; UA/brands identical in page,
+workers, cross-site frame and a worker inside that frame. `tests/cloudflare_real_e2e.rs` (`#[ignore]`, real web,
+screenshots to `target/e2e/` on failure).
+
+### Known limits (honest)
+- No guarantee against "all" Cloudflare protections (we said so from the start): the verdict depends on the exit IP's
+  reputation, on Cloudflare's current rules and on fingerprint details; PerimeterX has no solver (as in Python).
+- Inside a cross-site iframe a headless Chrome still reports an 800×600 `screen` (device-metrics overrides are not
+  honoured by that target); headful (`enable_xvfb_virtual_display`) has no such gap and is the strongest setting.
+- `(hover: hover)` / `(pointer: fine)` are false in headless Chrome (a desktop-impossible value); neither
+  `--blink-settings` nor `Emulation.setEmulatedMedia` changes it, and a JS patch is not allowed by §4.5. It did not
+  matter for the demos (tested), but it is a known tell.
 ## Phase 7 — macros, blocking facade, benchmarks — NOT STARTED
 ## Phase 8 — PyO3 bindings — NOT STARTED
 ## Phase 9 — server/UI/API — only after the user confirms

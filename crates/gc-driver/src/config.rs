@@ -67,6 +67,10 @@ pub struct DriverConfig {
     pub human_mode: bool,
     /// Draw the red cursor dot while the human mouse moves. `None` = on when not headless.
     pub show_cursor: Option<bool>,
+    /// Applied to every navigation unless the call passes its own `bypass_cloudflare` (default `Off`).
+    pub cloudflare: crate::cloudflare::CloudflareMode,
+    /// Every wait of the Cloudflare solver; defaults are Python's values.
+    pub cloudflare_timings: crate::cloudflare::CloudflareTimings,
 }
 
 impl Default for DriverConfig {
@@ -96,6 +100,8 @@ impl Default for DriverConfig {
             human: crate::human::HumanProfile::parity(),
             human_mode: false,
             show_cursor: None,
+            cloudflare: crate::cloudflare::CloudflareMode::Off,
+            cloudflare_timings: crate::cloudflare::CloudflareTimings::default(),
         }
     }
 }

@@ -1,6 +1,8 @@
 //! geo-crawler: a Rust port of Botasaurus. Users only need `use geocrawler::prelude::*;`.
 
 pub use gc_core as core;
+pub use gc_driver::driver::GetOptions;
+pub use gc_driver::{CloudflareMode, CloudflareTimings, Opponent};
 pub use gc_utils::{bt, env, py_json_dumps, Error, ErrorKind, Format, Result};
 pub use gc_utils::{cl, links, soupify, LocalStorage, Soup};
 

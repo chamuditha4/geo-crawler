@@ -241,17 +241,6 @@ async fn cookies_new_tab_referer_and_reload() {
     d.reload(None).await.unwrap();
     assert_eq!(d.get_text("h1", None).await.unwrap(), "B");
 
-    // bypass_cloudflare is a typed Unimplemented until Phase 6c, never a fake success
-    let e = d
-        .get_with(
-            &format!("{base}/a"),
-            GetOptions {
-                bypass_cloudflare: true,
-                ..Default::default()
-            },
-        )
-        .await;
-    assert!(matches!(e, Err(Error::Unimplemented(_))));
     d.close().await;
 }
 

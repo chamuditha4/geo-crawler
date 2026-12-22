@@ -1,6 +1,7 @@
 //! Python: `Driver` in `botasaurus_driver/driver.py` (Phase 2 subset: launch, navigation, selectors,
 //! click/type, text/attributes, JS, cookies, screenshots, close).
 
+use crate::cloudflare::CloudflareMode;
 use crate::config::{DriverConfig, ResolvedConfig};
 use crate::element::Element;
 use crate::http;
@@ -26,18 +27,26 @@ impl Wait {
 /// Python keyword arguments of `Driver.get` & friends.
 #[derive(Debug, Clone)]
 pub struct GetOptions {
-    /// Python: `bypass_cloudflare`. `true` returns `Error::Unimplemented` until Phase 6c.
-    pub bypass_cloudflare: bool,
+    /// Python: `bypass_cloudflare` (`true`/`false` map to `Auto`/`Off`). `None` = the driver's `cloudflare` default.
+    pub bypass_cloudflare: Option<CloudflareMode>,
     pub js_to_run_before_new_document: Option<String>,
     /// Seconds to sleep after navigation (prints `Sleeping for n seconds...`).
     pub wait: Option<f64>,
     pub timeout: f64,
 }
 
+impl GetOptions {
+    /// Python: `bypass_cloudflare=...` (`true`/`false`, or any [`CloudflareMode`]).
+    pub fn bypass(mut self, mode: impl Into<CloudflareMode>) -> Self {
+        self.bypass_cloudflare = Some(mode.into());
+        self
+    }
+}
+
 impl Default for GetOptions {
     fn default() -> Self {
         Self {
-            bypass_cloudflare: false,
+            bypass_cloudflare: None,
             js_to_run_before_new_document: None,
             wait: None,
             timeout: 60.0,
@@ -59,6 +68,10 @@ struct Inner {
     permissions_granted: AtomicBool,
     /// Human mode (cursor, profile) shared with every tab/element.
     human: Arc<HumanShared>,
+    /// Overrides every child target (cross-site iframe, worker) must get before it runs (see `install_auto_attach`).
+    child_overrides: Arc<std::sync::Mutex<Vec<(String, Value)>>>,
+    /// Messages printed by the Cloudflare solver.
+    cf_log: std::sync::Mutex<Vec<String>>,
     /// `has_accepted_google_cookies` (Python): consent is clicked once per driver.
     google_accepted: AtomicBool,
     /// `driver._native_fetch_name` (Python `prevent_fetch_spying`).
@@ -182,6 +195,8 @@ impl Driver {
                 session,
                 geo,
                 permissions_granted: AtomicBool::new(false),
+                child_overrides: Arc::default(),
+                cf_log: std::sync::Mutex::new(Vec::new()),
                 google_accepted: AtomicBool::new(false),
                 native_fetch: std::sync::Mutex::new(None),
                 proxy_url,
@@ -234,6 +249,10 @@ impl Driver {
     /// The browser (pid, browser-level CDP connection).
     pub fn browser(&self) -> &Browser {
         &self.inner.browser
+    }
+
+    pub(crate) fn cf_log(&self) -> &std::sync::Mutex<Vec<String>> {
+        &self.inner.cf_log
     }
 
     pub(crate) fn human(&self) -> &Arc<HumanShared> {
@@ -331,17 +350,32 @@ impl Driver {
                 {
                     p["platform"] = json!(plat);
                 }
-                tab.send("Network.setUserAgentOverride", p).await?;
+                self.override_on(tab, "Network.setUserAgentOverride", p)
+                    .await?;
             }
         }
+        if c.headless {
+            // Headless reports an 800x600 screen even when the window is bigger, so `screen` is smaller than the
+            // window — impossible on a real desktop. Report a screen that contains the window (never below 1920x1080).
+            // `width`/`height` 0 leave the viewport alone; only the reported screen changes.
+            let (ww, wh) = self.inner.config.window_size.unwrap_or((0, 0));
+            self.override_on(
+                tab,
+                "Emulation.setDeviceMetricsOverride",
+                json!({"width": 0, "height": 0, "deviceScaleFactor": 0, "mobile": false,
+                       "screenWidth": ww.max(1920), "screenHeight": wh.max(1080)}),
+            )
+            .await?;
+        }
         if let Some(g) = geo {
-            tab.send(
+            self.override_on(
+                tab,
                 "Emulation.setTimezoneOverride",
                 json!({"timezoneId": g.timezone}),
             )
             .await?;
             if let Some(l) = locale {
-                tab.send("Emulation.setLocaleOverride", json!({"locale": l}))
+                self.override_on(tab, "Emulation.setLocaleOverride", json!({"locale": l}))
                     .await?;
             }
             if self.inner.permissions_granted.load(Ordering::SeqCst) {
@@ -362,12 +396,69 @@ impl Driver {
         if c.block_images {
             tab.block_images().await?;
         }
+        self.install_auto_attach(tab).await
+    }
+
+    /// Send an emulation/UA override to `tab` and remember it for child targets.
+    async fn override_on(&self, tab: &Tab, method: &str, params: Value) -> Result<()> {
+        tab.send(method, params.clone()).await?;
+        let mut g = self.inner.child_overrides.lock().unwrap();
+        g.retain(|(m, _)| m != method);
+        g.push((method.to_string(), params));
         Ok(())
+    }
+
+    /// Cross-site iframes (where Turnstile runs) and workers are separate CDP targets: the page's own overrides never
+    /// reach them, so a headless Chrome would show `HeadlessChrome/…` and an 800 px screen *inside the widget*.
+    /// Auto-attach to every child target (flat sessions), apply the same overrides before it executes anything, and
+    /// resume it. Python's botasaurus does not do this.
+    async fn install_auto_attach(&self, tab: &Tab) -> Result<()> {
+        let conn = tab.connection().clone();
+        let overrides = self.inner.child_overrides.clone();
+        let mut own = conn.subscribe("Target");
+        let mut nested = conn.subscribe(gc_cdp::SESSION_BUS);
+        let params = json!({"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true});
+        let (c2, p2) = (conn.clone(), params.clone());
+        tokio::spawn(async move {
+            loop {
+                let ev = tokio::select! { r = own.recv() => r, r = nested.recv() => r };
+                match ev {
+                    Ok(ev) if ev.method == "Target.attachedToTarget" => {
+                        let (conn, overrides, params) = (c2.clone(), overrides.clone(), p2.clone());
+                        tokio::spawn(async move {
+                            let Some(sid) = ev.params["sessionId"].as_str() else {
+                                return;
+                            };
+                            let cmds = overrides.lock().unwrap().clone();
+                            for (m, p) in cmds {
+                                let _ = conn.send_in_session(sid, &m, p).await; // not every command exists on every target type
+                            }
+                            let _ = conn
+                                .send_in_session(sid, "Target.setAutoAttach", params)
+                                .await; // grandchildren
+                            if ev.params["waitingForDebugger"].as_bool().unwrap_or(false) {
+                                let _ = conn
+                                    .send_in_session(
+                                        sid,
+                                        "Runtime.runIfWaitingForDebugger",
+                                        json!({}),
+                                    )
+                                    .await;
+                            }
+                        });
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    _ => {}
+                }
+            }
+        });
+        conn.send("Target.setAutoAttach", params).await.map(|_| ())
     }
 
     async fn apply_geolocation(&self, tab: &Tab) -> Result<()> {
         if let Some(g) = &self.inner.geo {
-            tab.send(
+            self.override_on(
+                tab,
                 "Emulation.setGeolocationOverride",
                 json!({"latitude": g.latitude, "longitude": g.longitude, "accuracy": 100}),
             )
@@ -387,8 +478,12 @@ impl Driver {
             o.timeout,
         )
         .await?;
-        if o.bypass_cloudflare {
-            return Err(Error::Unimplemented("bypass_cloudflare (Phase 6c)".into()));
+        let mode = o
+            .bypass_cloudflare
+            .clone()
+            .unwrap_or_else(|| self.inner.config.cfg.cloudflare.clone());
+        if mode != CloudflareMode::Off {
+            self.detect_and_bypass_cloudflare_with(mode).await?;
         }
         self.reading_pause().await;
         Ok(())

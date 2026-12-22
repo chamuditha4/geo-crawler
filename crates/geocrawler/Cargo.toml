@@ -29,5 +29,9 @@ name = "sitemap"
 path = "../../examples/sitemap.rs"
 
 [[example]]
+name = "cloudflare"
+path = "../../examples/cloudflare.rs"
+
+[[example]]
 name = "browser"
 path = "../../examples/browser.rs"

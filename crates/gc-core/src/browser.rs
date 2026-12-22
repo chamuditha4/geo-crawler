@@ -120,6 +120,8 @@ pub struct BrowserOptions {
     pub human_mode: bool,
     /// Draw the red cursor dot while the human mouse moves. `None` = on when not headless.
     pub show_cursor: Option<bool>,
+    /// What every navigation does about Cloudflare unless the call says otherwise (default `Off`, §4.3.3).
+    pub cloudflare: gc_driver::CloudflareMode,
     /// Errors that mean "this proxy is burned" (besides Cloudflare detection): the timeline bans the
     /// proxy and the retry gets a different one.
     pub ban_errors: Vec<ErrorKind>,
@@ -169,6 +171,7 @@ impl Default for BrowserOptions {
             human: gc_driver::HumanProfile::parity(),
             human_mode: false,
             show_cursor: None,
+            cloudflare: gc_driver::CloudflareMode::Off,
             ban_errors: vec![],
             timeout: None,
         }
@@ -268,6 +271,8 @@ impl BrowserOptions {
         human_mode: bool => human_mode = |v| v;
         /// Draw the cursor overlay (extension)
         show_cursor: bool => show_cursor = Some;
+        /// Cloudflare handling for every navigation (extension, §4.3.3)
+        cloudflare: gc_driver::CloudflareMode => cloudflare = |v| v;
         /// Per-item timeout (extension).
         timeout: Duration => timeout = Some;
     }
@@ -638,6 +643,8 @@ impl Browser {
             human: o.human.clone(),
             human_mode: o.human_mode,
             show_cursor: o.show_cursor,
+            cloudflare: o.cloudflare.clone(),
+            cloudflare_timings: gc_driver::CloudflareTimings::default(),
             proxy_session: session,
             headless: o.headless.resolve(data),
             enable_xvfb_virtual_display: o.enable_xvfb_virtual_display,
@@ -937,6 +944,8 @@ forward! {
     human_mode(bool);
     /// Draw the cursor overlay (extension).
     show_cursor(bool);
+    /// Cloudflare handling for every navigation (extension).
+    cloudflare(gc_driver::CloudflareMode);
     /// Per-item timeout (extension).
     timeout(Duration);
 }

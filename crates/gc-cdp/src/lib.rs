@@ -18,7 +18,13 @@ use tokio_tungstenite::tungstenite::Message;
 pub struct Event {
     pub method: String,
     pub params: Value,
+    /// `Some` for events of a child session (flat `Target.setAutoAttach` mode); `None` for the connection's own target.
+    pub session_id: Option<String>,
 }
+
+/// Bus name carrying the events of **child sessions** (all domains). The per-domain buses only carry events of the
+/// connection's own target, so existing subscribers never see child-target traffic.
+pub const SESSION_BUS: &str = "@sessions";
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value>>>>>;
 type Buses = Arc<Mutex<HashMap<String, broadcast::Sender<Event>>>>;
@@ -94,11 +100,17 @@ impl Connection {
                         let _ = tx.send(r);
                     }
                 } else if let Some(method) = v.get("method").and_then(Value::as_str) {
-                    let domain = method.split('.').next().unwrap_or("");
+                    let session_id = v.get("sessionId").and_then(Value::as_str).map(String::from);
+                    let domain = if session_id.is_some() {
+                        SESSION_BUS
+                    } else {
+                        method.split('.').next().unwrap_or("")
+                    };
                     if let Some(tx) = b.lock().unwrap().get(domain) {
                         let _ = tx.send(Event {
                             method: method.to_string(),
                             params: v["params"].clone(),
+                            session_id,
                         });
                     }
                 }
@@ -132,6 +144,24 @@ impl Connection {
         self.closed.load(Ordering::SeqCst)
     }
 
+    /// Send a command to a **child session** (flat mode, after `Target.setAutoAttach{flatten: true}`).
+    pub async fn send_in_session(
+        &self,
+        session_id: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value> {
+        let rx = self.dispatch_in(Some(session_id), method, params)?;
+        match tokio::time::timeout(self.timeout, rx).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(_)) => Err(Error::Chrome {
+                code: None,
+                message: "connection to the browser was closed".into(),
+            }),
+            Err(_) => Err(Error::Timeout("Response not received".into())),
+        }
+    }
+
     /// Send a command and wait for its result.
     pub async fn send(&self, method: &str, params: Value) -> Result<Value> {
         let rx = self.dispatch(method, params)?;
@@ -151,6 +181,15 @@ impl Connection {
     }
 
     fn dispatch(&self, method: &str, params: Value) -> Result<oneshot::Receiver<Result<Value>>> {
+        self.dispatch_in(None, method, params)
+    }
+
+    fn dispatch_in(
+        &self,
+        session_id: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<oneshot::Receiver<Result<Value>>> {
         if self.is_closed() {
             return Err(Error::Chrome {
                 code: None,
@@ -160,7 +199,11 @@ impl Connection {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, tx);
-        let body = json!({"id": id, "method": method, "params": params}).to_string();
+        let mut body = json!({"id": id, "method": method, "params": params});
+        if let Some(sid) = session_id {
+            body["sessionId"] = json!(sid);
+        }
+        let body = body.to_string();
         if self.out.send(Message::Text(body.into())).is_err() {
             self.pending.lock().unwrap().remove(&id);
             return Err(Error::Chrome {

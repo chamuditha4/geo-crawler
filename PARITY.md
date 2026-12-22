@@ -88,4 +88,15 @@
 | `scroll` / `scroll_to_bottom` | `scrollBy({behavior:'smooth'})` | same by default; `ScrollStyle::Wheel` in human mode | Extension. |
 | `drag_and_drop(from, to)` with `to=None` | `_click()` | same | Parity. |
 | Iframe-relative mouse helpers | `_get_x_y_with_iframe_offset` | `Element::xy_with_iframe_offset` (iframe content-box origin) | See the iframe-offset row above. |
+| `get_rayid` | `driver.select(".ray-id code")` with the default 4 s wait (a miss costs 4 s on every poll) | one attempt | Speed; the ray id is already rendered when the iframe exists. |
+| Waiting for the widget content | loops forever if the widget never renders | gives up after `CloudflareTimings::content_budget` (60 s) with `CloudflareDetectionException` | A hung scraper is worse than an error. |
+| `get_turnstile_parent` | the parent of the *first* matching input | the first parent that has a box (falls back to the first) | Pages with a hidden auto-widget before the visible one (nopecha demo) hang or fail upstream. |
+| `get_shadow_root` | hit-tests the element's top-left (so it can return a *descendant's* root) | own root first, otherwise the first root in the subtree (3 levels) | Same observable result for Cloudflare's structure, no layout needed. |
+| Widget success / failure | `#success` / `#fail` with an exact inline style | the same, plus the visible "Success!" / "Verification failed|expired" panel, plus a filled response token | Cloudflare now randomises ids; the Python selectors never match. |
+| `click_point_restoring_human_behaviour` | calls `move_mouse_to_point(is_jump=True)` without the point (TypeError) | jumps to the point, then clicks without moving | Upstream bug; the coordinate fallback could never run. |
+| `ShadowRootClosedException` in the widget flow | raised when the closed root is not reachable | closed roots are reachable through the DOM domain; the exception path is taken when the iframe loaded but its inside cannot be inspected | Same fallback (coordinate click), triggered by the real condition. |
+| Child targets (cross-site iframes, workers) | UA/timezone/locale overrides apply to the page only | applied to every child target through auto-attach before it runs | Fixes the `HeadlessChrome` leak inside the Turnstile iframe (see PROGRESS.md). |
+| Headless `screen` size | 800×600 | main frame reports ≥ 1920×1080 and never less than the window | A screen smaller than the window is impossible on a desktop. (Cross-site frames still report 800×600.) |
+| `bypass_cloudflare` | `bool` | `Option<CloudflareMode>` (`GetOptions::bypass(true | mode)`); driver-level default `cloudflare` | CLAUDE.md §4.3.3. |
+| Messages | printed | printed and kept in `Driver::cloudflare_log()` | Testability. |
 

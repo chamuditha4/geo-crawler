@@ -264,6 +264,21 @@ impl Tab {
         wait_for_complete_page_load: bool,
         timeout: f64,
     ) -> Result<()> {
+        self.wait_till_document_is_ready_with(
+            wait_for_complete_page_load,
+            timeout,
+            Duration::from_millis(100),
+        )
+        .await
+    }
+
+    /// [`Tab::wait_till_document_is_ready`] with a custom poll interval (Python: `sleep(0.1)`).
+    pub async fn wait_till_document_is_ready_with(
+        &self,
+        wait_for_complete_page_load: bool,
+        timeout: f64,
+        poll: Duration,
+    ) -> Result<()> {
         let script = if wait_for_complete_page_load {
             "return document.readyState === 'complete'"
         } else {
@@ -271,7 +286,7 @@ impl Tab {
         };
         let start = Instant::now();
         loop {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(poll).await;
             match self.evaluate(script, None).await {
                 Ok(Value::Bool(true)) => return Ok(()),
                 Ok(_) => {}

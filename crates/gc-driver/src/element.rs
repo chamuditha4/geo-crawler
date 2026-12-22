@@ -104,6 +104,17 @@ fn is_function(s: &str) -> bool {
     ident_end > 0 && s[ident_end..].trim_start().starts_with("=>")
 }
 
+/// The first shadow root in `node`'s subtree, the node's own first (depth-first, document order).
+fn first_shadow_root(node: &Value) -> Option<&Value> {
+    if let Some(r) = node["shadowRoots"].as_array().and_then(|a| a.first()) {
+        return Some(r);
+    }
+    node["children"]
+        .as_array()?
+        .iter()
+        .find_map(first_shadow_root)
+}
+
 const DETACHED_MARK: &str = "__gc_element_detached__";
 
 fn detached_or_js(core: &str, details: &Value) -> Error {
@@ -507,21 +518,23 @@ impl Element {
         crate::scope::iframe_by_link(&self.scope(), link_regex, wait).await
     }
 
-    /// Python: `get_shadow_root(wait)` — the element's shadow root (open or closed) as a scope to select in.
+    /// Python: `get_shadow_root(wait)` — the element's shadow root (open **or closed**) as a scope to select in.
+    ///
+    /// Python hit-tests the element's top-left corner, so it also "finds" the root of a *descendant* host that is
+    /// rendered there. That is how Cloudflare's widget is reached (the response `<input>`'s parent holds a `<div>` whose
+    /// closed root contains the iframe). We reproduce it structurally: the element's own root first, otherwise the first
+    /// root among its descendants (up to three levels, document order).
     pub async fn get_shadow_root(&self, wait: Option<f64>) -> Result<Option<Element>> {
         Scope::poll(&self.tab, wait, || async {
             let d = self
                 .tab
                 .send(
                     "DOM.describeNode",
-                    json!({"backendNodeId": self.backend_node_id, "depth": 1, "pierce": true}),
+                    json!({"backendNodeId": self.backend_node_id, "depth": 3, "pierce": true}),
                 )
                 .await
                 .map_err(map_detached)?;
-            Ok(d["node"]["shadowRoots"]
-                .as_array()
-                .and_then(|a| a.first())
-                .map(|n| self.derive(n)))
+            Ok(first_shadow_root(&d["node"]).map(|n| self.derive(n)))
         })
         .await
     }

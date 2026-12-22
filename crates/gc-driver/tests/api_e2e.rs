@@ -808,16 +808,16 @@ async fn shadow_roots_open_closed_and_nested() {
         "deepest"
     );
     // an element with no shadow root
-    let none = d
-        .select("#open-host", SHORT)
-        .await
-        .unwrap()
-        .unwrap()
-        .get_parent_which_is("html")
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(none.get_shadow_root(None).await.unwrap().is_none());
+    let none = d.select("body", SHORT).await.unwrap().unwrap();
+    d.run_js(
+        "document.body.innerHTML = '<p id=\"plain\"><b>x</b></p>'",
+        None,
+    )
+    .await
+    .unwrap();
+    let plain = d.select("#plain", SHORT).await.unwrap().unwrap();
+    assert!(plain.get_shadow_root(None).await.unwrap().is_none());
+    let _ = none;
     d.close().await;
 }
 
