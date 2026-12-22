@@ -4,6 +4,7 @@
 //! objects are released after each call), so thousands of elements cost almost no RAM. Iframe elements are
 //! ordinary elements: selecting *on* an iframe element searches its content document (as in Python).
 
+use crate::human::{ClickOpts, MoveOpts, ReleaseCondition, ScrollStyle, Target};
 use crate::scope::{Scope, ScopeRoot};
 use crate::tab::{js_error, Tab};
 use base64::Engine;
@@ -508,7 +509,7 @@ impl Element {
 
     /// Python: `get_shadow_root(wait)` — the element's shadow root (open or closed) as a scope to select in.
     pub async fn get_shadow_root(&self, wait: Option<f64>) -> Result<Option<Element>> {
-        Scope::poll(wait, || async {
+        Scope::poll(&self.tab, wait, || async {
             let d = self
                 .tab
                 .send(
@@ -664,9 +665,26 @@ impl Element {
 
     // ------------------------------------------------------------------ actions
 
-    /// Python: `Element.click()` without human mode — `el.click()` with a user gesture.
-    /// (Python also draws a red "flash" dot into the page; we do not — it is a detectable DOM mutation.)
+    /// Python: `Element.click()` — a real mouse click with a human curve when human mode is on, otherwise
+    /// `el.click()` with a user gesture (Python also draws a red "flash" dot into the page; we do not — it is a
+    /// detectable DOM mutation).
     pub async fn click(&self) -> Result<()> {
+        self.click_with(false).await
+    }
+
+    /// Python: `Element.click(skip_move=...)` — `skip_move` only matters in human mode (click where the mouse is).
+    pub async fn click_with(&self, skip_move: bool) -> Result<()> {
+        if let Some(h) = self.tab.active_human() {
+            return h
+                .click(
+                    Target::Element(self),
+                    ClickOpts {
+                        skip_move,
+                        ..Default::default()
+                    },
+                )
+                .await;
+        }
         self.call("function(){ this.click(); }", &[])
             .await
             .map(|_| ())
@@ -679,8 +697,17 @@ impl Element {
             .map(|_| ())
     }
 
-    /// Python: `Element.send_keys(text)` / `Driver.type` — focus, then one `char` event per character.
+    /// Python: `Element.send_keys(text)` / `Driver.type`. In human mode with `TypingStyle::Human` this is real
+    /// keyboard typing (see `human::typing`); otherwise focus + one instant `char` event per character.
     pub async fn type_text(&self, text: &str) -> Result<()> {
+        if let Some(h) = self.tab.active_human() {
+            return h.type_human(self, text).await;
+        }
+        self.type_text_instant(text).await
+    }
+
+    /// The Python behaviour of `send_keys`.
+    pub(crate) async fn type_text_instant(&self, text: &str) -> Result<()> {
         self.focus().await?;
         for ch in text.chars() {
             self.tab
@@ -806,6 +833,13 @@ impl Element {
 
     /// Python: `Element.scroll(by=1000, smooth_scroll=True)`.
     pub async fn scroll(&self, by: i64, smooth: bool) -> Result<()> {
+        if let Some(h) = self
+            .tab
+            .active_human()
+            .filter(|h| h.profile().scrolling == ScrollStyle::Wheel)
+        {
+            return h.wheel_scroll_element(self, by).await;
+        }
         let b = if smooth { "smooth" } else { "auto" };
         self.call(
             "function(by, b){ this.scrollBy({top: by, behavior: b}); }",
@@ -890,6 +924,120 @@ impl Element {
         Ok(())
     }
 
+    // ------------------------------------------------------------------ mouse (human)
+
+    /// Python: `Element._get_x_y_with_iframe_offset(x, y)` — a point relative to this element (for an `<iframe>`,
+    /// relative to its content box) in top-level viewport coordinates.
+    pub async fn xy_with_iframe_offset(&self, x: f64, y: f64) -> Result<(f64, f64)> {
+        if self.is_iframe() {
+            let (ox, oy) = self.frame_content_origin().await?;
+            return Ok((x + ox, y + oy));
+        }
+        let r = self.get_bounding_rect_with_iframe_offset().await?;
+        Ok((x + r.x, y + r.y))
+    }
+
+    fn human_or_create(&self) -> Result<std::sync::Arc<crate::human::HumanShared>> {
+        self.tab.human.clone().ok_or_else(|| {
+            Error::Driver("this element does not belong to a Driver (no mouse available)".into())
+        })
+    }
+
+    /// Python: `Element.click_at_point(x, y, skip_move=False)` (coordinates relative to the element). Plain CDP
+    /// click when human mode is off, a human click when on.
+    pub async fn click_at_point(&self, x: f64, y: f64, skip_move: bool) -> Result<()> {
+        let (x, y) = self.xy_with_iframe_offset(x, y).await?;
+        let h = self.human_or_create()?;
+        h.click_point(x, y, skip_move).await
+    }
+
+    /// Python: `Element.move_mouse_here(is_jump=False)`.
+    pub async fn move_mouse_here(&self, is_jump: bool) -> Result<()> {
+        let h = self.human_or_create()?;
+        h.move_to(
+            Target::Element(self),
+            MoveOpts {
+                is_jump,
+                ..Default::default()
+            },
+        )
+        .await
+    }
+
+    /// Python: `Element.move_mouse_to_point(x, y, is_jump=False)`.
+    pub async fn move_mouse_to_point(&self, x: f64, y: f64, is_jump: bool) -> Result<()> {
+        let (x, y) = self.xy_with_iframe_offset(x, y).await?;
+        self.human_or_create()?
+            .move_mouse_to_point(x, y, is_jump, false)
+            .await
+    }
+
+    /// Python: `Element.mouse_press(x, y)`.
+    pub async fn mouse_press(&self, x: f64, y: f64) -> Result<()> {
+        let (x, y) = self.xy_with_iframe_offset(x, y).await?;
+        self.human_or_create()?.mouse_press(x, y).await
+    }
+
+    /// Python: `Element.mouse_release(x, y)`.
+    pub async fn mouse_release(&self, x: f64, y: f64) -> Result<()> {
+        let (x, y) = self.xy_with_iframe_offset(x, y).await?;
+        self.human_or_create()?.mouse_release(x, y).await
+    }
+
+    /// Python: `Element.mouse_press_and_hold(x, y, release_condition, release_condition_check_interval, click_duration)`.
+    pub async fn mouse_press_and_hold(
+        &self,
+        x: f64,
+        y: f64,
+        release_condition: Option<ReleaseCondition>,
+        check_interval: f64,
+        click_duration: Option<f64>,
+    ) -> Result<()> {
+        let (x, y) = self.xy_with_iframe_offset(x, y).await?;
+        self.human_or_create()?
+            .mouse_press_and_hold(x, y, release_condition, check_interval, click_duration)
+            .await
+    }
+
+    /// Python: `Element.drag_and_drop_to(to_point)` with another element as the destination.
+    pub async fn drag_and_drop_to(&self, to: &Element) -> Result<()> {
+        self.human_or_create()?
+            .drag_and_drop(
+                Target::Element(self),
+                Some(Target::Element(to)),
+                None,
+                None,
+                false,
+            )
+            .await
+    }
+
+    /// Python: `Element.drag_and_drop_to((x, y))` — the point is relative to this element, like Python.
+    pub async fn drag_and_drop_to_point(&self, x: f64, y: f64) -> Result<()> {
+        let (x, y) = self.xy_with_iframe_offset(x, y).await?;
+        self.human_or_create()?
+            .drag_and_drop(
+                Target::Element(self),
+                Some(Target::Point(x, y)),
+                None,
+                None,
+                false,
+            )
+            .await
+    }
+
+    /// Python: `control_scroll_bar(scroll_bar_element, amount_by_percentage, orientation, steady)`.
+    pub async fn control_scroll_bar(
+        &self,
+        amount: f64,
+        horizontal: bool,
+        steady: bool,
+    ) -> Result<()> {
+        self.human_or_create()?
+            .control_scroll_bar(self, amount, horizontal, steady)
+            .await
+    }
+
     // ------------------------------------------------------------------ geometry & screenshots
 
     /// Python: `Element.get_bounding_rect(absolute=False)` — the element's box (content quad) in the viewport of
@@ -970,7 +1118,7 @@ impl Element {
     /// Top-left of this `<iframe>`'s **content box** (where the framed document's viewport starts), in top-level
     /// viewport coordinates. `DOM.getContentQuads` reports the iframe's *border box*; border and padding are
     /// added back, unless the quad turns out to be the content box already (checked against `offsetWidth`).
-    async fn frame_content_origin(&self) -> Result<(f64, f64)> {
+    pub(crate) async fn frame_content_origin(&self) -> Result<(f64, f64)> {
         let q = self.get_bounding_rect_with_iframe_offset().await?;
         let m = self
             .call(

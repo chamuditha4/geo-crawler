@@ -77,4 +77,15 @@
 | `google_get` | `accept_google_cookies` default `False`, state kept per driver | explicit argument; state per driver | Rust has no default arguments. |
 | `get_via_this_page` | waits forever for the URL to change | fails with a timeout after `GetOptions::timeout` | No infinite loop. |
 | `get_element_at_point` | `DOM.getNodeForLocation` through the main tab | same; returns the deepest node, including inside same-process iframes | Parity. |
+| Random tween | picks a tween, then ignores it (`HumanizeMouseTrajectory` reads kwarg `tweening`, the caller passes `tween=`): always `easeOutQuad` | the random tween is used | Upstream bug; CLAUDE.md §4.4.3 asks for the intended behaviour. |
+| `screenX/Y` fix | `clientX + window.screenX` / `clientY + window.screenY` | also adds the browser UI offset (`outerHeight − innerHeight`, half of any width difference) | Measured headful: real pointers include the toolbar height, Python's version is off by it. Still a non-native getter (detectable); **open research**: isolated world / X11-level input. |
+| Moves while dragging | `button: left` only | also `buttons: 1` | A real drag reports `buttons=1` on every `mousemove`. |
+| Move timing | back-to-back `mouseMoved` | same by default; `HumanProfile::event_interval_ms` adds a 125 Hz-like cadence | Extension, off in parity mode. |
+| `with_human_mode(driver, f)` | context wrapper that toggles the flag | the cursor is created on demand; the flag only changes `click`/`click_at_point`/`type`/scroll | Same observable behaviour without closures. |
+| `click(skip_move=True)` on a point | presses at the cursor's *current* position (not the point) | same | Parity (Cloudflare's hidden-cursor flow relies on it). |
+| Overlay | always on | on when not headless unless `show_cursor` is set | CLAUDE.md §4.4.4: off in headless production runs. |
+| `Element.type` | one `char` event per character | same by default; `TypingStyle::Human` in human mode | Extension. |
+| `scroll` / `scroll_to_bottom` | `scrollBy({behavior:'smooth'})` | same by default; `ScrollStyle::Wheel` in human mode | Extension. |
+| `drag_and_drop(from, to)` with `to=None` | `_click()` | same | Parity. |
+| Iframe-relative mouse helpers | `_get_x_y_with_iframe_offset` | `Element::xy_with_iframe_offset` (iframe content-box origin) | See the iframe-offset row above. |
 

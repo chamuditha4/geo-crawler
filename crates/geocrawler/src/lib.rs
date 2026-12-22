@@ -11,8 +11,9 @@ pub mod prelude {
         Task, TaskOptions, TaskOutput, TimelineConfig, WebRtcPolicy,
     };
     pub use gc_driver::{
-        Driver, DriverConfig, DriverResponse, Element, PageResponse, Profile, Profiles, Rect,
-        RequestOpts, Responses, SelectBy, Tab, UserAgent, Wait, WindowSize,
+        Driver, DriverConfig, DriverResponse, Element, HumanProfile, IdleStyle, PageResponse,
+        Profile, Profiles, Rect, RequestOpts, Responses, ScrollStyle, SelectBy, Tab, TypingStyle,
+        UserAgent, Wait, WindowSize,
     };
     pub use gc_request::{BrowserKind, IPUtils, Os, Request, Response, Sitemap};
     pub use gc_utils::{bt, Error, ErrorKind, Format, Result};

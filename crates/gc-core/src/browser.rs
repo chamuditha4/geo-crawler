@@ -114,6 +114,12 @@ pub struct BrowserOptions {
     pub webrtc: WebRtcPolicy,
     /// Match timezone/locale/geolocation to the proxy exit. `None` = on when a proxy is set.
     pub geo_sync: Option<bool>,
+    /// Human-behaviour extensions (typing, wheel scrolling, idle jitter, ...). Default: Python parity (§4.4.5).
+    pub human: gc_driver::HumanProfile,
+    /// Start every browser with human mode on (Python: `driver.enable_human_mode()`).
+    pub human_mode: bool,
+    /// Draw the red cursor dot while the human mouse moves. `None` = on when not headless.
+    pub show_cursor: Option<bool>,
     /// Errors that mean "this proxy is burned" (besides Cloudflare detection): the timeline bans the
     /// proxy and the retry gets a different one.
     pub ban_errors: Vec<ErrorKind>,
@@ -160,6 +166,9 @@ impl Default for BrowserOptions {
             port: None,
             webrtc: WebRtcPolicy::default(),
             geo_sync: None,
+            human: gc_driver::HumanProfile::parity(),
+            human_mode: false,
+            show_cursor: None,
             ban_errors: vec![],
             timeout: None,
         }
@@ -253,6 +262,12 @@ impl BrowserOptions {
         webrtc: WebRtcPolicy => webrtc = |v| v;
         /// Geo-sync on/off (extension, §5.2)
         geo_sync: bool => geo_sync = Some;
+        /// Human-behaviour profile (extension, §4.4.5)
+        human: gc_driver::HumanProfile => human = |v| v;
+        /// Start with human mode on (extension)
+        human_mode: bool => human_mode = |v| v;
+        /// Draw the cursor overlay (extension)
+        show_cursor: bool => show_cursor = Some;
         /// Per-item timeout (extension).
         timeout: Duration => timeout = Some;
     }
@@ -620,6 +635,9 @@ impl Browser {
         Ok(DriverConfig {
             webrtc: o.webrtc,
             geo_sync: o.geo_sync,
+            human: o.human.clone(),
+            human_mode: o.human_mode,
+            show_cursor: o.show_cursor,
             proxy_session: session,
             headless: o.headless.resolve(data),
             enable_xvfb_virtual_display: o.enable_xvfb_virtual_display,
@@ -913,6 +931,12 @@ forward! {
     webrtc(WebRtcPolicy);
     /// Geo-sync on/off (extension).
     geo_sync(bool);
+    /// Human-behaviour profile (extension).
+    human(gc_driver::HumanProfile);
+    /// Start with human mode on (extension).
+    human_mode(bool);
+    /// Draw the cursor overlay (extension).
+    show_cursor(bool);
     /// Per-item timeout (extension).
     timeout(Duration);
 }

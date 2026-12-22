@@ -61,6 +61,12 @@ pub struct DriverConfig {
     /// A Proxy Timeline lease; takes precedence over `proxy`. The browser is routed through the local
     /// forwarder so the timeline can rotate the upstream mid-session.
     pub proxy_session: Option<Arc<ProxySession>>,
+    /// Our human-behaviour extensions (typing, wheel scrolling, idle jitter, ...). Default: Python parity.
+    pub human: crate::human::HumanProfile,
+    /// Start with human mode on (Python: `driver.enable_human_mode()` right after launch).
+    pub human_mode: bool,
+    /// Draw the red cursor dot while the human mouse moves. `None` = on when not headless.
+    pub show_cursor: Option<bool>,
 }
 
 impl Default for DriverConfig {
@@ -87,6 +93,9 @@ impl Default for DriverConfig {
             webrtc: WebRtcPolicy::default(),
             geo_sync: None,
             proxy_session: None,
+            human: crate::human::HumanProfile::parity(),
+            human_mode: false,
+            show_cursor: None,
         }
     }
 }

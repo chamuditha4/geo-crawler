@@ -292,7 +292,57 @@ Phase 6b. `get_bot_detected_by`, `is_bot_detected[_by_cloudflare]`, `detect_and_
 - `run_js` on an `<iframe>` *element* runs in the parent document with the iframe as `el` (select inside the iframe and
   call `run_js` on that element to run in the frame's context).
 - Firefox-only behaviours and OOPIF iframes nested *inside* an OOPIF are not exercised.
-## Phase 6b/6c — human behaviour, bot detection + Cloudflare — NOT STARTED
+## Phase 6b — human behaviour — DONE (6c Cloudflare still to do)
+
+### What exists (`crates/gc-driver/src/human/`, `human_api.rs`)
+- `curve.rs` / `params.rs` — Bézier + Bernstein, y-only distortion, tween resampling, the five `pytweening` easings,
+  random parameters (offset buckets with upstream's 0.2/0.65/**15** weights, knot weights, step-count buckets, 15–85 % safe
+  zone, `steady`). Golden-tested against the real Python modules (`tests/fixtures/gen/gen_human.py`).
+- `cursor.rs` — `WebCursor`: scroll-into-view (+ 0.8–1.4 s settle), human moves, `is_jump`, click sequence (170–280 ms
+  natural sleeps, hold time, `release_condition`), press/release/press-and-hold, `drag_and_drop`, `control_scroll_bar`,
+  the red-dot overlay (`HTMLMarqueeElement.prototype[<random name>]`), `delete_cursor`, hide/show cursor movements,
+  the `screenX/Y` fix.
+- Mode switching as specified: the flag only affects `click()` / `click_at_point()` / `type()` / scrolling; every
+  coordinate and drag method moves like a human even when the flag is off (the cursor is created lazily).
+- Extensions (all off in parity mode, see `HumanProfile`): `TypingStyle::Human` (real `rawKeyDown`/`char`/`keyUp`,
+  Shift, log-normal delays at a chosen WPM, pauses after spaces/punctuation, QWERTY-neighbour typos fixed with
+  Backspace, think pauses), `ScrollStyle::Wheel` (bursts of eased 60–140 px ticks, pauses, scroll-back, exact net
+  distance), `IdleStyle::Jitter` (3–15 px curved moves during `sleep()` and element polling), `reading_pause`,
+  `click_hesitation`, `event_interval_ms`, `seed` (ChaCha8).
+- Options: `DriverConfig` and `BrowserOptions` gained `human`, `human_mode`, `show_cursor` (default: dot only when not headless).
+
+### How it was verified
+- 17 unit tests: tween and Bézier values vs Python to 1e-12, endpoints exact, point counts, y-only distortion,
+  no overflow on 30 000 px curves, bucket/knot weights over 10 000 samples, step-count buckets at the edges, key maps,
+  neighbours, wheel envelope, reading pause, log-normal median.
+- `tests/human_e2e.rs` (9 tests, real Chrome, a page that records every event with `isTrusted` and timestamps), each
+  with a control run: a human click has > 30 moves before the press, no two consecutive moves share a timestamp, no
+  teleports, every event trusted, lands in the 20–79 % core, hold 170–400 ms — control: parity `click()` sends no mouse
+  events and its click is untrusted. Same seed → identical path, other seed → different. Typing: keydown/keyup pairs with
+  real key codes, Shift only for capitals/symbols, mean gap ≈ 60 ms at 200 wpm with std > 8 ms (control: jitter 0 is
+  steadier; parity typing has no key events), typos produce Backspaces and the final text is exact. Wheel: trusted events,
+  deltas sum to exactly the requested distance, `scrollY` matches (control: JS smooth scroll sends no wheel events). Idle
+  jitter moves only during `sleep()` (control: parity does not). Hesitation shows up in ≈ 30 % of clicks (control: 0 with
+  it off). Reading pause adds > 1 s on a 3.5 k-char page. Overlay position/style/removal; no dot in headless by default.
+  Drag: every move reports `buttons=1`, release lands on the zone. `press_and_hold` holds until the condition is true.
+- **screenX/Y measured in a headful (Xvfb) Chrome**: a raw CDP event reports `screenX == clientX`; after our fix it equals
+  client + window position + browser UI height (Python's patch omits the UI height, which a real pointer includes).
+
+### Bugs found by the tests (all fixed)
+- Typing was ~30 % slower than the requested WPM because CDP round-trips were added on top of the interval; the interval
+  now includes them.
+- A drag that started on previously-selected content began a native drag-and-drop in Chrome (`dragstart` → `pointercancel`);
+  that is real browser behaviour, the test page now disables selection.
+
+### Not done / honest limits
+- Python's `with_human_mode*` wrappers are expressed as "the cursor is created on demand"; there is no closure-based
+  `with_human_mode(driver, f)` helper (the flag is never touched by the coordinate methods).
+- The patched `screenX/Y` getters are non-native and therefore detectable (`Function.prototype.toString`). Alternatives
+  (isolated world, real OS-level input through X11 in the Xvfb mode) are listed in PARITY.md as an open research item.
+- Parity with Python's event stream was verified by reading the Python code and by unit/golden tests of the maths; Python
+  itself cannot be run here (its package needs the missing `deprecated` module and a Chrome driver stack), so there is no
+  side-by-side recording.
+## Phase 6c — bot detection + Cloudflare — NOT STARTED
 ## Phase 7 — macros, blocking facade, benchmarks — NOT STARTED
 ## Phase 8 — PyO3 bindings — NOT STARTED
 ## Phase 9 — server/UI/API — only after the user confirms

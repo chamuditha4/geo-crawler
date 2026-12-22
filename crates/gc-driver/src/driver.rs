@@ -4,6 +4,7 @@
 use crate::config::{DriverConfig, ResolvedConfig};
 use crate::element::Element;
 use crate::http;
+use crate::human::HumanShared;
 use crate::launch::Browser;
 use crate::tab::Tab;
 use gc_cdp::Connection;
@@ -56,6 +57,8 @@ struct Inner {
     /// Exit-IP location used for geo-sync.
     geo: Option<GeoInfo>,
     permissions_granted: AtomicBool,
+    /// Human mode (cursor, profile) shared with every tab/element.
+    human: Arc<HumanShared>,
     /// `has_accepted_google_cookies` (Python): consent is clicked once per driver.
     google_accepted: AtomicBool,
     /// `driver._native_fetch_name` (Python `prevent_fetch_spying`).
@@ -161,10 +164,18 @@ impl Driver {
                 return Err(e);
             }
         };
+        let show_cursor = config.cfg.show_cursor.unwrap_or(!config.cfg.headless);
+        let human = Arc::new(HumanShared::new(
+            config.cfg.human.clone(),
+            show_cursor,
+            tab.clone(),
+        ));
+        let tab = tab.with_human(human.clone());
         let d = Driver {
             inner: Arc::new(Inner {
                 config: config.clone(),
                 browser,
+                human,
                 tab: RwLock::new(tab.clone()),
                 closed: AtomicBool::new(false),
                 local_proxy,
@@ -187,6 +198,9 @@ impl Driver {
         if let Err(e) = init {
             d.close().await;
             return Err(e);
+        }
+        if config.cfg.human_mode {
+            d.enable_human_mode();
         }
         Ok(d)
     }
@@ -220,6 +234,21 @@ impl Driver {
     /// The browser (pid, browser-level CDP connection).
     pub fn browser(&self) -> &Browser {
         &self.inner.browser
+    }
+
+    pub(crate) fn human(&self) -> &Arc<HumanShared> {
+        &self.inner.human
+    }
+
+    /// Select `tab` and point the human mouse at it (mouse/keyboard events go to the top-level page).
+    fn set_current_tab(&self, tab: Tab) {
+        let tab = if tab.human.is_some() {
+            tab
+        } else {
+            tab.with_human(self.inner.human.clone())
+        };
+        self.inner.human.set_page(&tab);
+        *self.inner.tab.write().unwrap() = tab;
     }
 
     pub(crate) fn google_accepted(&self) -> &AtomicBool {
@@ -361,6 +390,7 @@ impl Driver {
         if o.bypass_cloudflare {
             return Err(Error::Unimplemented("bypass_cloudflare (Phase 6c)".into()));
         }
+        self.reading_pause().await;
         Ok(())
     }
 
@@ -430,16 +460,17 @@ impl Driver {
                     self.inner.config.host, self.inner.config.port
                 )
             });
-        let tab = Tab::new(Connection::connect(&ws).await?, id);
+        let tab =
+            Tab::new(Connection::connect(&ws).await?, id).with_human(self.inner.human.clone());
         self.fix_tab(&tab).await?;
-        *self.inner.tab.write().unwrap() = tab.clone();
+        self.set_current_tab(tab.clone());
         self.after_navigation(&tab, &o).await?;
         Ok(tab)
     }
 
     /// Python: `Driver.switch_to_tab(tab)`.
     pub fn switch_to_tab(&self, tab: Tab) {
-        *self.inner.tab.write().unwrap() = tab;
+        self.set_current_tab(tab);
     }
 
     /// Open page targets (attaches a connection to each). Python tracks these through
@@ -447,7 +478,9 @@ impl Driver {
     pub async fn tabs(&self) -> Result<Vec<Tab>> {
         let mut out = Vec::new();
         for (id, ws) in Self::page_targets(&self.inner.config).await? {
-            out.push(Tab::new(Connection::connect(&ws).await?, id));
+            out.push(
+                Tab::new(Connection::connect(&ws).await?, id).with_human(self.inner.human.clone()),
+            );
         }
         Ok(out)
     }
@@ -734,21 +767,21 @@ impl Driver {
 
     /// Python: `Driver.sleep(n)`
     pub async fn sleep(&self, n: f64) {
-        sleep_for_n_seconds(n).await;
+        self.sleep_idle(n).await;
     }
 
     /// Python: `Driver.short_random_sleep()` — `U(2, 4)` rounded to 2 decimals.
     pub async fn short_random_sleep(&self) {
         use rand::Rng;
         let n = (rand::rng().random_range(2.0..4.0_f64) * 100.0).round() / 100.0;
-        sleep_for_n_seconds(n).await;
+        self.sleep_idle(n).await;
     }
 
     /// Python: `Driver.long_random_sleep()` — `U(6, 9)` rounded to 2 decimals.
     pub async fn long_random_sleep(&self) {
         use rand::Rng;
         let n = (rand::rng().random_range(6.0..9.0_f64) * 100.0).round() / 100.0;
-        sleep_for_n_seconds(n).await;
+        self.sleep_idle(n).await;
     }
 
     /// Python: `Driver.block_urls(urls)`

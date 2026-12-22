@@ -344,6 +344,9 @@ impl Driver {
                     .await
             }
             None => {
+                if self.wheel_scroll_page_to_bottom().await? {
+                    return Ok(());
+                }
                 let b = if smooth { "smooth" } else { "auto" };
                 self.run_js(
                     "window.scrollTo({top: document.body.scrollHeight, behavior: args.b});",
@@ -386,6 +389,9 @@ impl Driver {
                     .await
             }
             None => {
+                if self.wheel_scroll_page(by).await? {
+                    return Ok(());
+                }
                 let b = if smooth { "smooth" } else { "auto" };
                 self.run_js(
                     "window.scrollBy({top: args.by, behavior: args.b});",
@@ -465,41 +471,7 @@ impl Driver {
     }
 
     async fn element_at_point_once(&self, x: f64, y: f64) -> Result<Option<Element>> {
-        let tab = self.tab();
-        let _ = tab.send("DOM.getDocument", json!({"depth": 0})).await?;
-        let (cx, cy) = (x.ceil() as i64, y.ceil() as i64);
-        for attempt in 0..2 {
-            match tab
-                .send(
-                    "DOM.getNodeForLocation",
-                    json!({"x": cx, "y": cy, "includeUserAgentShadowDOM": false}),
-                )
-                .await
-            {
-                Ok(r) => {
-                    let Some(b) = r["backendNodeId"].as_i64() else {
-                        return Ok(None);
-                    };
-                    let d = tab
-                        .send("DOM.describeNode", json!({"backendNodeId": b}))
-                        .await?;
-                    return Ok(Some(Element::from_node(
-                        tab.clone(),
-                        &d["node"],
-                        std::sync::Arc::new(Vec::new()),
-                        None,
-                    )));
-                }
-                // Python retries once after a second ("No node found" while layout settles).
-                Err(Error::Chrome { message, .. })
-                    if message.contains("No node found") && attempt == 0 =>
-                {
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(None)
+        self.tab().element_at_point_once(x, y).await
     }
 
     /// Python: `Driver.get_element_at_point(x, y, child_selector=None, wait)` (viewport coordinates).
@@ -510,7 +482,8 @@ impl Driver {
         child_selector: Option<&str>,
         wait: Option<f64>,
     ) -> Result<Option<Element>> {
-        let el = crate::scope::Scope::poll(wait, || self.element_at_point_once(x, y)).await?;
+        let el = crate::scope::Scope::poll(&self.tab(), wait, || self.element_at_point_once(x, y))
+            .await?;
         let Some(el) = el else { return Ok(None) };
         let Some(sel) = child_selector.filter(|s| !s.is_empty()) else {
             return Ok(Some(el));

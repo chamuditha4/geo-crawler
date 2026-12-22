@@ -248,7 +248,7 @@ impl Scope {
     }
 
     /// Python: `wait_for_result(find, timeout)` — try once; with a timeout keep polling until found.
-    pub(crate) async fn poll<T, F, Fut>(wait: Option<f64>, mut f: F) -> Result<Option<T>>
+    pub(crate) async fn poll<T, F, Fut>(tab: &Tab, wait: Option<f64>, mut f: F) -> Result<Option<T>>
     where
         F: FnMut() -> Fut,
         Fut: std::future::Future<Output = Result<Option<T>>>,
@@ -260,6 +260,9 @@ impl Scope {
                 if start.elapsed().as_secs_f64() > t {
                     return Ok(None);
                 }
+                if let Some(h) = tab.active_human() {
+                    h.idle_tick().await; // our idle-jitter extension; a no-op unless enabled
+                }
                 tokio::time::sleep(POLL).await;
                 r = f().await?;
             }
@@ -269,7 +272,7 @@ impl Scope {
 
     /// Python: `select(selector, wait)`.
     pub async fn select(&self, selector: &str, wait: Option<f64>) -> Result<Option<Element>> {
-        Self::poll(wait, || self.query_selector(selector)).await
+        Self::poll(&self.tab, wait, || self.query_selector(selector)).await
     }
 
     /// Python: `select_all(selector, wait)`.
@@ -284,7 +287,7 @@ impl Scope {
         node_name: Option<&str>,
         wait: Option<f64>,
     ) -> Result<Vec<Element>> {
-        Ok(Self::poll(wait, || async {
+        Ok(Self::poll(&self.tab, wait, || async {
             Ok(Some(self.query_selector_all(selector, node_name).await?).filter(|v| !v.is_empty()))
         })
         .await?
@@ -293,7 +296,7 @@ impl Scope {
 
     /// Python: `count(selector, wait)`.
     pub async fn count(&self, selector: &str, wait: Option<f64>) -> Result<usize> {
-        Ok(Self::poll(wait, || async {
+        Ok(Self::poll(&self.tab, wait, || async {
             Ok(Some(self.query_selector_count(selector).await?).filter(|n| *n > 0))
         })
         .await?
@@ -455,7 +458,7 @@ impl Scope {
         type_: Option<&str>,
         exact: bool,
     ) -> Result<Option<Element>> {
-        Self::poll(wait, || async {
+        Self::poll(&self.tab, wait, || async {
             Ok(self
                 .find_by_text_once(text, exact, type_)
                 .await?
@@ -473,7 +476,7 @@ impl Scope {
         type_: Option<&str>,
         exact: bool,
     ) -> Result<Vec<Element>> {
-        Ok(Self::poll(wait, || async {
+        Ok(Self::poll(&self.tab, wait, || async {
             Ok(Some(self.find_by_text_once(text, exact, type_).await?).filter(|v| !v.is_empty()))
         })
         .await?
@@ -492,7 +495,7 @@ pub(crate) async fn iframe_by_link(
         .map(regex::Regex::new)
         .transpose()
         .map_err(|e| Error::Value(format!("invalid iframe regex: {e}")))?;
-    Scope::poll(wait, || async {
+    Scope::poll(&scope.tab, wait, || async {
         for el in scope.query_selector_all("iframe", None).await? {
             let Ok(url) = el.iframe_url().await else {
                 continue;

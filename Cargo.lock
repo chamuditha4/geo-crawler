@@ -1396,6 +1396,7 @@ dependencies = [
  "gc-utils",
  "libc",
  "rand 0.9.5",
+ "rand_chacha",
  "regex",
  "serde",
  "serde_json",

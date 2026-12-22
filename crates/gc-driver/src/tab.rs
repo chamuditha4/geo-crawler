@@ -5,6 +5,7 @@
 //! also keeps memory flat on huge pages).
 
 use crate::element::Element;
+use crate::human::HumanShared;
 use crate::paths::{create_screenshot_filename, default_screenshot_name};
 use crate::scope::Scope;
 use base64::Engine;
@@ -21,6 +22,8 @@ pub struct Tab {
     pub(crate) target_id: String,
     /// Connections to out-of-process iframe targets of this page, by frame id (see [`Tab::frame_tab`]).
     frame_tabs: Arc<std::sync::Mutex<std::collections::HashMap<String, Tab>>>,
+    /// The driver's human-mode state, so `Element::click()` can honour it (Python: `Element._driver`).
+    pub(crate) human: Option<Arc<HumanShared>>,
 }
 
 /// Python: `make_core_string` + the IIFE in `Tab.evaluate`. `args` are passed as a properly escaped
@@ -73,7 +76,64 @@ impl Tab {
             conn,
             target_id,
             frame_tabs: Arc::default(),
+            human: None,
         }
+    }
+
+    /// This tab without the human-mode link (what `HumanShared` stores, to avoid a reference cycle).
+    pub(crate) fn plain(&self) -> Tab {
+        Tab {
+            human: None,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn with_human(mut self, h: Arc<HumanShared>) -> Tab {
+        self.human = Some(h);
+        self
+    }
+
+    /// The driver's human mode, when it is currently on.
+    pub(crate) fn active_human(&self) -> Option<&Arc<HumanShared>> {
+        self.human.as_ref().filter(|h| h.is_enabled())
+    }
+
+    /// Python: `Tab.perform_get_element_at_point` — the deepest node at viewport `(x, y)`; one retry after a
+    /// second when the layout has not settled ("No node found").
+    pub(crate) async fn element_at_point_once(&self, x: f64, y: f64) -> Result<Option<Element>> {
+        let _ = self.send("DOM.getDocument", json!({"depth": 0})).await?;
+        let (cx, cy) = (x.ceil() as i64, y.ceil() as i64);
+        for attempt in 0..2 {
+            match self
+                .send(
+                    "DOM.getNodeForLocation",
+                    json!({"x": cx, "y": cy, "includeUserAgentShadowDOM": false}),
+                )
+                .await
+            {
+                Ok(r) => {
+                    let Some(b) = r["backendNodeId"].as_i64() else {
+                        return Ok(None);
+                    };
+                    let d = self
+                        .send("DOM.describeNode", json!({"backendNodeId": b}))
+                        .await?;
+                    return Ok(Some(Element::from_node(
+                        self.clone(),
+                        &d["node"],
+                        Arc::new(Vec::new()),
+                        None,
+                    )));
+                }
+                Err(Error::Chrome { message, .. })
+                    if message.contains("No node found") && attempt == 0 =>
+                {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(None)
     }
 
     /// The tab of an **out-of-process iframe** (cross-site frames get their own target; its id equals the
@@ -99,6 +159,7 @@ impl Tab {
             conn,
             target_id: frame_id.to_string(),
             frame_tabs: Arc::default(),
+            human: self.human.clone(),
         };
         self.frame_tabs
             .lock()
