@@ -1,0 +1,22 @@
+{
+    "alice": {
+        "profile_id": "alice",
+        "name": "A",
+        "n": 1,
+        "created_at": "TS",
+        "updated_at": "TS",
+        "extra": {
+            "x": [
+                1,
+                2
+            ]
+        },
+        "unicode": "\u00e9\u00fc"
+    },
+    "bob": {
+        "profile_id": "bob",
+        "created_at": "TS",
+        "k": "v",
+        "updated_at": "TS"
+    }
+}

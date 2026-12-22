@@ -3,14 +3,25 @@
 
 pub mod config;
 pub mod driver;
+pub mod driver_ext;
 pub mod element;
 pub mod hints;
 pub mod http;
+pub mod interception;
 pub mod launch;
+pub mod page_requests;
 pub mod paths;
+pub mod profile;
+pub mod scope;
+pub mod storage;
 pub mod tab;
 
 pub use config::{DriverConfig, UserAgent, WindowSize};
 pub use driver::{Driver, Wait};
-pub use element::Element;
+pub use element::{Element, Rect, SelectBy};
+pub use interception::{DriverResponse, Responses};
+pub use page_requests::{PageRequests, PageResponse, RequestOpts};
+pub use profile::{Profile, Profiles};
+pub use scope::Scope;
+pub use storage::PageLocalStorage;
 pub use tab::Tab;

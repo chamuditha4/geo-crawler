@@ -55,3 +55,26 @@
 | `cl.select` etc. | dynamic Python values | `serde_json::Value`, `Key::{Name, Index}` | Rust typing; behaviour pinned by 186 golden calls. |
 | Non-ASCII digits in `extract_number(s)` | all Unicode `Nd` | the ~35 most common digit blocks | Table-based, no extra dependency. |
 | Dead temp-profile sweep | deletes any `<tmp>/bota/<port>_*` whose port has no Chrome | additionally skips profiles claimed by a live config and anything younger than 60 s | Python's version can delete a starting browser's profile (race found by our concurrency test). |
+| `get_bounding_rect_with_iframe_offset` | adds the iframe element's rect to the element's rect (for every iframe) | adds the host's **content-box origin** only for out-of-process (cross-site) iframes; for same-process iframes `DOM.getContentQuads` is already top-level | Python double-counts / ignores border+padding in some cases; ours is checked with real mouse events and a DOM ground truth. |
+| Iframes | `IframeElement` (in-process) vs `IframeTab` (own target) are different classes | one `Element`; selection inside it works for both, picking the target automatically | Same capability, one type. |
+| `get_shadow_root` | waits for the host to have height, then hit-tests a point (`get_element_at_point`), falling back to `first_shadow_root` | `DOM.describeNode(pierce)` → the real shadow root (open **or** closed), no layout needed | Works for hidden/zero-height hosts; no coordinate guess. Returns `None` when there is no root. |
+| Text finders | no de-duplication of results | de-duplicated by node; page level uses `DOM.performSearch` (same as Python), element/iframe/shadow level walks text nodes | Python can return the same element twice. |
+| Selector polling | `wait_for_result` sleeps 0.5 s | 0.1 s | Finds elements sooner (same as Phase 2 `POLL`). |
+| `select_option` when the option is missing | `AttributeError: NoneType` | `ElementWithSelectorNotFound` | Clear error instead of a crash. |
+| `get_all_links` / `get_all_image_links` selector | `selector if selector else "a[href]"` | same (`None`/empty → default) | Parity. `get_link`/`get_image_link` require a selector, as in Python. |
+| `get_js_variable` | `js_dumps` (deep-serialises non-JSON values) | returns the JSON-serialisable value of the expression | Covers objects/arrays/primitives; exotic values (functions, DOM nodes) are not serialised. |
+| `LocalStorage.set_item/get_item/...` | script built with `str.format` (breaks on quotes) | arguments passed as JSON | Python breaks on `'` in keys/values. |
+| `driver.requests` | URLs/arguments spliced into JS text | passed as JSON args; cookies split at the first `=` only | Python breaks on quotes and truncates cookie values containing `=`. |
+| `get_many_simultaneous` | never awaits its workers, always returns empty results (upstream bug) | worker pool with the documented semantics (valid = 200/404; any other HTTP status stops that worker and the URL goes to `errors_links`; network errors continue) | The Python function cannot work as written. |
+| `download_file` | returns immediately after triggering the download | waits until the file exists (120 s cap) and returns its path | Callers can use the file right away. |
+| `download_file(url, filename)` arguments | spliced into JS | JSON args | Quotes in names/URLs. |
+| Element click flash | draws a red flash dot into the page | not drawn | A detectable DOM mutation (§4.5). Human-mode cursor overlay comes with 6b. |
+| `Driver.type(...)` | `type` | `type_text` | `type` is a Rust keyword. |
+| `before_request_sent` / `after_response_received` handlers | `handler(request_id, request, event)` | `Fn(&str, &Value, &Value)` on a background task | A panicking handler is reported and the listener continues (Python re-raises into its event loop). |
+| `Responses` | `Responses(driver)` | `driver.responses()`, bound to the tab current at creation | Holding a `Driver` inside the handler task would keep Chrome alive after the user drops it. |
+| `collect_response` errors | non-"No data found" `ChromeException` leaves `response` unbound (`UnboundLocalError`) | the error is returned | Python bug. |
+| `profiles.json` writes | direct write | write to temp + rename | No half-written file on a crash; content/format identical (golden-tested). |
+| `google_get` | `accept_google_cookies` default `False`, state kept per driver | explicit argument; state per driver | Rust has no default arguments. |
+| `get_via_this_page` | waits forever for the URL to change | fails with a timeout after `GetOptions::timeout` | No infinite loop. |
+| `get_element_at_point` | `DOM.getNodeForLocation` through the main tab | same; returns the deepest node, including inside same-process iframes | Parity. |
+

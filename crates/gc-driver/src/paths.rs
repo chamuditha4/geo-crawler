@@ -29,3 +29,30 @@ pub fn create_screenshot_filename(filename: &str) -> Result<(PathBuf, String)> {
 pub fn default_screenshot_name() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string() + ".png"
 }
+
+/// Python: `get_download_filename(filename)` -> (absolute path, display path) under `./output/downloads/`.
+pub fn get_download_filename(filename: &str) -> Result<(PathBuf, String)> {
+    let f = filename.trim();
+    Ok((
+        std::path::absolute(std::path::Path::new("./output/downloads/").join(f))?,
+        format!("./output/downloads/{filename}"),
+    ))
+}
+
+/// Python: `get_download_path()` — creates `output/downloads/` and returns its absolute path.
+pub fn download_dir() -> Result<PathBuf> {
+    let dir = std::path::absolute("./output/downloads/")?;
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Python: `tab.set_download_path(get_download_path())` — allow downloads into `output/downloads/`.
+pub(crate) async fn allow_downloads(tab: &crate::tab::Tab) -> Result<()> {
+    let dir = download_dir()?;
+    tab.send(
+        "Browser.setDownloadBehavior",
+        serde_json::json!({"behavior": "allow", "downloadPath": dir.display().to_string()}),
+    )
+    .await?;
+    Ok(())
+}

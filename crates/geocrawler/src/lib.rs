@@ -10,7 +10,10 @@ pub mod prelude {
         OutputSpec, ProxySession, ProxySource, ProxyTimeline, Requests, RequestsOptions, Strategy,
         Task, TaskOptions, TaskOutput, TimelineConfig, WebRtcPolicy,
     };
-    pub use gc_driver::{Driver, DriverConfig, Element, Tab, UserAgent, Wait, WindowSize};
+    pub use gc_driver::{
+        Driver, DriverConfig, DriverResponse, Element, PageResponse, Profile, Profiles, Rect,
+        RequestOpts, Responses, SelectBy, Tab, UserAgent, Wait, WindowSize,
+    };
     pub use gc_request::{BrowserKind, IPUtils, Os, Request, Response, Sitemap};
     pub use gc_utils::{bt, Error, ErrorKind, Format, Result};
     pub use serde_json::{json, Value};

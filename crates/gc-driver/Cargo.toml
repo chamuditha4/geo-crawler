@@ -15,17 +15,20 @@ gc-cdp.workspace = true
 gc-proxy.workspace = true
 gc-stealth.workspace = true
 serde_json.workspace = true
+serde.workspace = true
 tokio.workspace = true
 rand.workspace = true
 chrono.workspace = true
 tracing.workspace = true
 libc.workspace = true
 base64 = "0.22"
+regex.workspace = true
 futures-util.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
 tempfile.workspace = true
+regex.workspace = true
 
 [[bin]]
 name = "gc_probe"

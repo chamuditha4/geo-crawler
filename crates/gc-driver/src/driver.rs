@@ -56,6 +56,10 @@ struct Inner {
     /// Exit-IP location used for geo-sync.
     geo: Option<GeoInfo>,
     permissions_granted: AtomicBool,
+    /// `has_accepted_google_cookies` (Python): consent is clicked once per driver.
+    google_accepted: AtomicBool,
+    /// `driver._native_fetch_name` (Python `prevent_fetch_spying`).
+    native_fetch: std::sync::Mutex<Option<String>>,
     /// The proxy as the user gave it (credentials included) — a clearance is bound to this exit.
     proxy_url: Option<String>,
 }
@@ -167,6 +171,8 @@ impl Driver {
                 session,
                 geo,
                 permissions_granted: AtomicBool::new(false),
+                google_accepted: AtomicBool::new(false),
+                native_fetch: std::sync::Mutex::new(None),
                 proxy_url,
             }),
         };
@@ -214,6 +220,18 @@ impl Driver {
     /// The browser (pid, browser-level CDP connection).
     pub fn browser(&self) -> &Browser {
         &self.inner.browser
+    }
+
+    pub(crate) fn google_accepted(&self) -> &AtomicBool {
+        &self.inner.google_accepted
+    }
+
+    pub(crate) fn native_fetch(&self) -> Option<String> {
+        self.inner.native_fetch.lock().unwrap().clone()
+    }
+
+    pub(crate) fn set_native_fetch(&self, name: String) {
+        *self.inner.native_fetch.lock().unwrap() = Some(name);
     }
 
     /// The currently selected tab.
@@ -331,7 +349,7 @@ impl Driver {
 
     // ---------- navigation ----------
 
-    async fn after_navigation(&self, tab: &Tab, o: &GetOptions) -> Result<()> {
+    pub(crate) async fn after_navigation(&self, tab: &Tab, o: &GetOptions) -> Result<()> {
         if let Some(w) = o.wait {
             sleep_for_n_seconds(w).await;
         }

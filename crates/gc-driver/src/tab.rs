@@ -6,6 +6,7 @@
 
 use crate::element::Element;
 use crate::paths::{create_screenshot_filename, default_screenshot_name};
+use crate::scope::Scope;
 use base64::Engine;
 use gc_cdp::Connection;
 use gc_utils::{Error, Result};
@@ -18,6 +19,8 @@ use std::time::{Duration, Instant};
 pub struct Tab {
     pub(crate) conn: Arc<Connection>,
     pub(crate) target_id: String,
+    /// Connections to out-of-process iframe targets of this page, by frame id (see [`Tab::frame_tab`]).
+    frame_tabs: Arc<std::sync::Mutex<std::collections::HashMap<String, Tab>>>,
 }
 
 /// Python: `make_core_string` + the IIFE in `Tab.evaluate`. `args` are passed as a properly escaped
@@ -64,14 +67,44 @@ pub(crate) fn js_error(core: &str, details: &Value) -> Error {
     }
 }
 
-fn is_missing_node(e: &Error) -> bool {
-    matches!(e, Error::Chrome { message, .. }
-        if message.contains("Could not find node") || message.contains("No node") || message.contains("Cannot find context"))
-}
-
 impl Tab {
     pub(crate) fn new(conn: Arc<Connection>, target_id: String) -> Self {
-        Tab { conn, target_id }
+        Tab {
+            conn,
+            target_id,
+            frame_tabs: Arc::default(),
+        }
+    }
+
+    /// The tab of an **out-of-process iframe** (cross-site frames get their own target; its id equals the
+    /// iframe element's `frameId`). `None` when the frame lives in this page's process. Python: `IframeTab`.
+    pub(crate) async fn frame_tab(&self, frame_id: &str) -> Result<Option<Tab>> {
+        if let Some(t) = self.frame_tabs.lock().unwrap().get(frame_id) {
+            if !t.conn.is_closed() {
+                return Ok(Some(t.clone()));
+            }
+        }
+        let targets = self.send("Target.getTargets", json!({})).await?;
+        let known = targets["targetInfos"].as_array().is_some_and(|a| {
+            a.iter()
+                .any(|t| t["targetId"] == frame_id && t["type"] == "iframe")
+        });
+        if !known {
+            return Ok(None);
+        }
+        let url = self.conn.url();
+        let base = url.split("/devtools/").next().unwrap_or(url);
+        let conn = Connection::connect(&format!("{base}/devtools/page/{frame_id}")).await?;
+        let tab = Tab {
+            conn,
+            target_id: frame_id.to_string(),
+            frame_tabs: Arc::default(),
+        };
+        self.frame_tabs
+            .lock()
+            .unwrap()
+            .insert(frame_id.to_string(), tab.clone());
+        Ok(Some(tab))
     }
 
     pub fn target_id(&self) -> &str {
@@ -110,148 +143,44 @@ impl Tab {
         }
     }
 
-    async fn root_node_id(&self) -> Result<i64> {
-        let d = self
-            .conn
-            .send("DOM.getDocument", json!({"depth": 0}))
-            .await?;
-        Ok(d["root"]["nodeId"].as_i64().unwrap_or(0))
-    }
-
-    pub(crate) async fn describe(&self, node_id: i64) -> Result<Element> {
-        let d = self
-            .conn
-            .send("DOM.describeNode", json!({"nodeId": node_id}))
-            .await?;
-        Ok(Element::from_node(self.clone(), &d["node"]))
+    /// The page-level selection scope (document root).
+    pub fn scope(&self) -> Scope {
+        Scope::page(self.clone())
     }
 
     /// Python: `Tab.query_selector` (single attempt). A document destroyed by navigation yields `None`.
     pub async fn query_selector(&self, selector: &str) -> Result<Option<Element>> {
-        let root = match self.root_node_id().await {
-            Ok(r) => r,
-            Err(e) if is_missing_node(&e) => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        let r = match self
-            .conn
-            .send(
-                "DOM.querySelector",
-                json!({"nodeId": root, "selector": selector.trim()}),
-            )
-            .await
-        {
-            Ok(r) => r,
-            Err(e) if is_missing_node(&e) => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        match r["nodeId"].as_i64() {
-            Some(id) if id != 0 => match self.describe(id).await {
-                Ok(el) => Ok(Some(el)),
-                Err(e) if is_missing_node(&e) => Ok(None),
-                Err(e) => Err(e),
-            },
-            _ => Ok(None),
-        }
+        self.scope().query_selector(selector).await
     }
 
     /// Python: `Tab.query_selector_all` (single attempt).
     pub async fn query_selector_all(&self, selector: &str) -> Result<Vec<Element>> {
-        let ids = match self.query_ids(selector).await? {
-            Some(ids) => ids,
-            None => return Ok(vec![]),
-        };
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            match self.describe(id).await {
-                Ok(el) => out.push(el),
-                Err(e) if is_missing_node(&e) => continue,
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(out)
-    }
-
-    async fn query_ids(&self, selector: &str) -> Result<Option<Vec<i64>>> {
-        let root = match self.root_node_id().await {
-            Ok(r) => r,
-            Err(e) if is_missing_node(&e) => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        match self
-            .conn
-            .send(
-                "DOM.querySelectorAll",
-                json!({"nodeId": root, "selector": selector.trim()}),
-            )
-            .await
-        {
-            Ok(r) => Ok(Some(
-                r["nodeIds"]
-                    .as_array()
-                    .map(|a| a.iter().filter_map(Value::as_i64).collect())
-                    .unwrap_or_default(),
-            )),
-            Err(e) if is_missing_node(&e) => Ok(None),
-            Err(e) => Err(e),
-        }
+        self.scope().query_selector_all(selector, None).await
     }
 
     /// Python: `Tab.query_selector_count` (single attempt).
     pub async fn query_selector_count(&self, selector: &str) -> Result<usize> {
-        Ok(self.query_ids(selector).await?.map_or(0, |v| v.len()))
-    }
-
-    /// Python: `wait_for_result` — try once; if `wait` is set, poll until found or timeout (then `None`).
-    async fn poll<T, F, Fut>(&self, wait: Option<f64>, mut f: F) -> Result<Option<T>>
-    where
-        F: FnMut() -> Fut,
-        Fut: std::future::Future<Output = Result<Option<T>>>,
-    {
-        let start = Instant::now();
-        let mut r = f().await?;
-        if let Some(t) = wait.filter(|t| *t > 0.0) {
-            while r.is_none() {
-                if start.elapsed().as_secs_f64() > t {
-                    return Ok(None);
-                }
-                tokio::time::sleep(POLL).await;
-                r = f().await?;
-            }
-        }
-        Ok(r)
+        self.scope().query_selector_count(selector).await
     }
 
     /// Python: `Tab.select(selector, timeout)`.
     pub async fn select(&self, selector: &str, wait: Option<f64>) -> Result<Option<Element>> {
-        self.poll(wait, || self.query_selector(selector)).await
+        self.scope().select(selector, wait).await
     }
 
     /// Python: `Tab.select_all(selector, timeout)`.
     pub async fn select_all(&self, selector: &str, wait: Option<f64>) -> Result<Vec<Element>> {
-        Ok(self
-            .poll(wait, || async {
-                Ok(Some(self.query_selector_all(selector).await?).filter(|v| !v.is_empty()))
-            })
-            .await?
-            .unwrap_or_default())
+        self.scope().select_all(selector, wait).await
     }
 
     /// Python: `Tab.count_select(selector, timeout)`.
     pub async fn count(&self, selector: &str, wait: Option<f64>) -> Result<usize> {
-        Ok(self
-            .poll(wait, || async {
-                Ok(Some(self.query_selector_count(selector).await?).filter(|n| *n > 0))
-            })
-            .await?
-            .unwrap_or(0))
+        self.scope().count(selector, wait).await
     }
 
     /// Python: `Tab.wait_for(selector, timeout)` — raises `ElementWithSelectorNotFoundException`.
     pub async fn wait_for(&self, selector: &str, wait: Option<f64>) -> Result<Element> {
-        self.select(selector, wait)
-            .await?
-            .ok_or_else(|| Error::ElementWithSelectorNotFound(selector.to_string()))
+        self.scope().wait_for_element(selector, wait).await
     }
 
     /// Python: `Tab.get_content()` — the document's outer HTML.
@@ -349,7 +278,3 @@ impl Tab {
         .await
     }
 }
-
-/// Polling interval for `wait=` selectors. Python sleeps 0.5 s; 0.1 s finds elements faster at the
-/// cost of a few more local CDP round trips (logged in PARITY.md).
-const POLL: Duration = Duration::from_millis(100);
