@@ -38,6 +38,10 @@ name = "cloudflare"
 path = "../../examples/cloudflare.rs"
 
 [[example]]
+name = "bench_scaling"
+path = "../../examples/bench_scaling.rs"
+
+[[example]]
 name = "bench_server"
 path = "../../examples/bench_server.rs"
 

@@ -27,7 +27,7 @@ It can be used from Rust (`use geocrawler::prelude::*;`) or from Python (`from g
 - [Server, UI and API](#server-ui-and-api)
 - [Workspace layout](#workspace-layout)
 - [Testing](#testing)
-- [Performance, honestly](#performance-honestly)
+- [Performance: Python vs Rust](#performance-python-vs-rust)
 - [Known gaps](#known-gaps)
 
 ## What is in the box
@@ -289,12 +289,72 @@ pytest crates/gc-py/tests                                # after `maturin develo
   `GC_TEST_PROXY` environment variable (never stored in the repo). Each has a control run, so a leak or a failure would show.
 - Browser tests never run in plain `cargo test`.
 
-## Performance, honestly
+## Performance: Python vs Rust
 
-Rust does not make Chrome render faster. The gains are in orchestration and CPU work: HTML parsing (≈45× in the benchmark),
-data cleaning (6–17×), the HTTP client (≈32× for 1000 requests with 50 in flight) and concurrent cache checks (≈7.6×). A **single**
-cache `get`/`put` is still slightly slower than Python's (58 µs vs 47 µs, 87 µs vs 56 µs). Method and caveats are in
-[BENCHMARKS.md](BENCHMARKS.md); run them with `cargo bench -p geocrawler`.
+Measured on one machine (8 logical CPUs, Linux 6.8), Rust in the release profile (criterion medians), Python 3.10.12, back to
+back with no other load. The request rows hit the **same** local server for both. Reproduce with `cargo bench -p geocrawler --bench core`
+and `python3 benchmarks/py_bench.py <port>`; the method and every caveat are in [BENCHMARKS.md](BENCHMARKS.md).
+
+| Benchmark | Rust | Python | Result |
+|---|---:|---:|---|
+| HTML parse + select, 500 items (~60 KB) | 2.16 ms | 97.4 ms | **Rust 45× faster** |
+| 1000 GETs, 50 in flight | 27.1 ms (36.9 K req/s) | 876 ms (1.1 K req/s) | **Rust 32× faster** |
+| 1 sequential GET (2 KB, keep-alive) | 90 µs | 639 µs | Rust 7× faster |
+| `cl.extract_emails` | 0.28 µs | 4.77 µs | Rust 17× faster |
+| `cl.extract_numbers` | 0.90 µs | 6.77 µs | Rust 7.5× faster |
+| `cl.snakecase` | 3.02 µs | 20.2 µs | Rust 6.7× faster |
+| `cl.extract_links` | 0.42 µs | 2.74 µs | Rust 6.5× faster |
+| cache `has` × 1000, parallel (half hit) | 4.33 ms | 32.9 ms (16 threads) | Rust 7.6× faster |
+| cache key (`json.dumps` + md5) | 1.72 µs | 4.18 µs | Rust 2.4× faster |
+| cache `has` (single miss) | 3.0 µs | 4.0 µs | Rust 1.3× faster |
+| cache `get` (single hit, one file) | 58 µs | 46.7 µs | **Python 1.2× faster** |
+| cache `put` (single small entry) | 87 µs | 56.2 µs | **Python 1.5× faster** |
+
+![Python vs Rust: time as the workload grows](docs/benchmarks.png)
+
+_Time (lower is better) as the workload grows, measured on the same machine against the same local server; the lines are medians of 5-7 runs.
+Reproduce: see the header of `benchmarks/make_chart.py`. Raw data: `benchmarks/results/`._
+
+Fetching pages (50 in flight, Rust `Request` vs Python `requests` with 50 threads):
+
+| requests | Rust | Python | Rust faster by |
+|---:|---:|---:|---:|
+| 100 | 5.7 ms | 85.6 ms | 15x |
+| 500 | 14.5 ms | 405.2 ms | 28x |
+| 1000 | 26.0 ms | 1094.8 ms | 42x |
+| 2000 | 51.0 ms | 1819.4 ms | 36x |
+| 5000 | 122.2 ms | 6181.6 ms | 51x |
+
+Parsing and selecting HTML (Rust `soupify` vs `beautifulsoup4` with `html.parser`):
+
+| items | Rust | Python | Rust faster by |
+|---:|---:|---:|---:|
+| 100 | 0.4 ms | 16.8 ms | 38x |
+| 250 | 1.0 ms | 43.3 ms | 42x |
+| 500 | 2.2 ms | 88.5 ms | 40x |
+| 1000 | 4.6 ms | 176.3 ms | 38x |
+| 2000 | 9.1 ms | 370.5 ms | 41x |
+
+Parsing stays about 40x faster at every size. The request gap widens with load (15x at 100 requests, 51x at 5000) because Python's
+thread pool saturates while Rust stays flat; these runs gave 42x at 1000 requests where the table above says 32x (different harness
+and run, same order of magnitude; numbers vary about ±10 % and more for the threaded Python side). The single-operation table
+above shows the full picture, including the two cache operations where Python is faster.
+
+How to read it:
+
+- **Rust wins on CPU work and concurrency.** Parsing, cleaning and HTTP client overhead are much cheaper, and thousands of requests can
+  be in flight on a few threads because there is no GIL.
+- **Python wins on single cache reads and writes.** Our `put` writes a temp file and renames it, so Ctrl-C can never leave a
+  half-written entry (Python writes in place), and `get` keeps key order so cache keys and output stay byte-identical to Python's.
+  Entries up to 32 KB are handled inline; larger ones and batches use `tokio::fs`.
+- **Browser work is not faster.** Rust does not make Chrome render pages faster, so browser scrapers are bound by Chrome and the
+  network. The gains there come from orchestration (parallel runners without the GIL, cache lookups that skip launching Chrome) and
+  from the stealth and proxy additions, not from raw page speed. No browser benchmark is claimed.
+- **Caveats on the comparison:** the Python cache column re-implements the same operations with plain `json`/`os` (it is not
+  Botasaurus' `Cache` class); parsing uses `beautifulsoup4` with `html.parser` (with `lxml` Python would be faster, but still slower
+  than html5ever); the request rows use Python `requests`, not `botasaurus_requests` (which needs a Go library not available on the
+  test machine); requests run over loopback, so they show client overhead, not internet latency. Numbers vary about ±10 % between runs.
+- Memory use has **not** been measured, so no claim is made about it.
 
 ## Known gaps
 
