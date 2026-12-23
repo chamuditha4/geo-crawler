@@ -1,0 +1,28 @@
+[package]
+name = "gc-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+e2e = []
+
+[dependencies]
+gc-core.workspace = true
+gc-utils.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+axum.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true
+regex.workspace = true
+sha2 = "0.10"
+deunicode = "1"
+tracing.workspace = true
+futures-util.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

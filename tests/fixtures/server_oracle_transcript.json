@@ -1,0 +1,3359 @@
+[
+ {
+  "call": "GET /api",
+  "status": 200,
+  "body": {
+   "message": "OK"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/ui/config",
+  "status": 200,
+  "body": {
+   "title": "T",
+   "header_title": "H",
+   "description": "D",
+   "right_header": {
+    "text": "r",
+    "link": "l"
+   },
+   "readme": "R",
+   "scrapers": [
+    {
+     "name": "Scrape",
+     "scraper_name": "scrape",
+     "input_js": "function getInput(controls){}",
+     "input_js_hash": "2107ef590e3eddd03ffc2846d7cd317fd7c52f2135091fc1c34cd8209854595f",
+     "filters": [
+      {
+       "id": "price_min_number_input",
+       "type": "MinNumberInput",
+       "label": "Min Price"
+      },
+      {
+       "id": "price_max_number_input",
+       "type": "MaxNumberInput",
+       "label": "Max Price"
+      },
+      {
+       "id": "active_is_true_checkbox",
+       "type": "IsTrueCheckbox",
+       "label": "Has Active"
+      },
+      {
+       "id": "name_search_text_input",
+       "type": "SearchTextInput",
+       "label": "Search Name"
+      },
+      {
+       "id": "active_bool_select_dropdown",
+       "type": "BoolSelectDropdown",
+       "label": "Has Active",
+       "options": [
+        {
+         "value": "yes",
+         "label": "Yes"
+        },
+        {
+         "value": "no",
+         "label": "No"
+        }
+       ]
+      },
+      {
+       "id": "name_multi_select_dropdown",
+       "type": "MultiSelectDropdown",
+       "label": "Name Is One Of",
+       "options": [
+        {
+         "value": "a-1",
+         "label": "A1"
+        },
+        {
+         "value": "a-2",
+         "label": "A2"
+        }
+       ]
+      },
+      {
+       "id": "name_single_select_dropdown",
+       "type": "SingleSelectDropdown",
+       "label": "Name Is",
+       "options": [
+        {
+         "value": "a-1",
+         "label": "A1"
+        }
+       ]
+      }
+     ],
+     "sorts": [
+      {
+       "id": "no_sort",
+       "label": "No Sort"
+      },
+      {
+       "id": "price_numeric_ascending_sort",
+       "label": "Price -- Low to High"
+      },
+      {
+       "id": "price_numeric_descending_sort",
+       "label": "Price -- High to Low"
+      },
+      {
+       "id": "name_alphabetic_ascending_sort",
+       "label": "Name -- A to Z"
+      },
+      {
+       "id": "active_true_first_sort",
+       "label": "Results With Active First"
+      }
+     ],
+     "views": [
+      {
+       "id": "overview",
+       "label": "Overview",
+       "fields": [
+        {
+         "key": "name"
+        },
+        {
+         "key": "price"
+        },
+        {
+         "key": "label"
+        },
+        {
+         "key": "kk"
+        }
+       ]
+      },
+      {
+       "id": "tags",
+       "label": "Tags",
+       "fields": [
+        {
+         "key": "name"
+        },
+        {
+         "key": "tag"
+        }
+       ]
+      }
+     ],
+     "default_sort": "price_numeric_descending_sort"
+    },
+    {
+     "name": "Plain",
+     "scraper_name": "plain",
+     "input_js": "function getInput(controls){}",
+     "input_js_hash": "2107ef590e3eddd03ffc2846d7cd317fd7c52f2135091fc1c34cd8209854595f",
+     "filters": [],
+     "sorts": [
+      {
+       "id": "no_sort",
+       "label": "No Sort"
+      }
+     ],
+     "views": [],
+     "default_sort": "no_sort"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/create-task-async",
+  "status": 400,
+  "body": {
+   "message": "A scraper with the name 'nope' does not exist. The scraper_name must be one of scrape, plain."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "no scraper_name, 2 scrapers",
+  "status": 400,
+  "body": {
+   "message": "'scraper_name' must be provided when there are multiple scrapers. The scraper_name must be one of scrape, plain."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "no data",
+  "status": 400,
+  "body": {
+   "message": "'data' key must be provided"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "data not object",
+  "status": 400,
+  "body": {
+   "message": "'data' key must be a valid JSON object"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "controls validation error",
+  "status": 400,
+  "body": {
+   "message": "q: q is required"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "list of non-dicts",
+  "status": 400,
+  "body": {
+   "message": "json body must be provided as an object"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/tasks/999",
+  "status": 404,
+  "body": {
+   "status": 404,
+   "message": "Task 999 not found"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/999/results",
+  "status": 404,
+  "body": {
+   "status": 404,
+   "message": "Task 999 not found"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/create-task-async",
+  "status": 200,
+  "body": [
+   {
+    "id": 1,
+    "status": "pending",
+    "task_name": "All Task",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": true,
+    "is_sync": false,
+    "parent_task_id": null,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "queries": [
+      "a",
+      "b",
+      "bad"
+     ],
+     "count": 5,
+     "fail": true
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 2,
+    "status": "pending",
+    "task_name": "Task a",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": 1,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "q": "a",
+     "count": 5,
+     "fail": false
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 3,
+    "status": "pending",
+    "task_name": "Task b",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": 1,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "q": "b",
+     "count": 5,
+     "fail": false
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 4,
+    "status": "pending",
+    "task_name": "Task bad",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": 1,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "q": "bad",
+     "count": 5,
+     "fail": true
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   }
+  ],
+  "cors": "*"
+ },
+ {
+  "call": "all task done",
+  "status": 200,
+  "body": {
+   "id": 1,
+   "status": "failed",
+   "task_name": "All Task",
+   "scraper_name": "scrape",
+   "scraper_type": "task",
+   "is_all_task": true,
+   "is_sync": false,
+   "parent_task_id": null,
+   "duration": "<dur>",
+   "started_at": "<ts>",
+   "finished_at": "<ts>",
+   "data": {
+    "queries": [
+     "a",
+     "b",
+     "bad"
+    ],
+    "count": 5,
+    "fail": true
+   },
+   "metadata": {},
+   "result": [
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "b-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "b-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "b-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "b-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "b-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    }
+   ],
+   "result_count": 10,
+   "created_at": "<ts>",
+   "updated_at": "<ts>"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "child ok",
+  "status": 200,
+  "body": {
+   "id": 2,
+   "status": "completed",
+   "task_name": "Task a",
+   "scraper_name": "scrape",
+   "scraper_type": "task",
+   "is_all_task": false,
+   "is_sync": false,
+   "parent_task_id": 1,
+   "duration": "<dur>",
+   "started_at": "<ts>",
+   "finished_at": "<ts>",
+   "data": {
+    "q": "a",
+    "count": 5,
+    "fail": false
+   },
+   "metadata": {},
+   "result": [
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    }
+   ],
+   "result_count": 5,
+   "created_at": "<ts>",
+   "updated_at": "<ts>"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "child failed",
+  "status": 200,
+  "body": {
+   "id": 4,
+   "status": "failed",
+   "task_name": "Task bad",
+   "scraper_name": "scrape",
+   "scraper_type": "task",
+   "is_all_task": false,
+   "is_sync": false,
+   "parent_task_id": 1,
+   "duration": "<dur>",
+   "started_at": "<ts>",
+   "finished_at": "<ts>",
+   "data": {
+    "q": "bad",
+    "count": 5,
+    "fail": true
+   },
+   "metadata": {},
+   "result": "<error>",
+   "result_count": 0,
+   "created_at": "<ts>",
+   "updated_at": "<ts>"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/tasks",
+  "status": 200,
+  "body": {
+   "count": 4,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 1,
+     "status": "failed",
+     "task_name": "All Task",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": true,
+     "is_sync": false,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "queries": [
+       "a",
+       "b",
+       "bad"
+      ],
+      "count": 5,
+      "fail": true
+     },
+     "metadata": {},
+     "result": [
+      {
+       "name": "a-0",
+       "n": 0,
+       "price": 0.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 0
+       }
+      },
+      {
+       "name": "a-1",
+       "n": 1,
+       "price": 1.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 1
+       }
+      },
+      {
+       "name": "a-2",
+       "n": 2,
+       "price": 3.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 2
+       }
+      },
+      {
+       "name": "a-3",
+       "n": 3,
+       "price": 4.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 3
+       }
+      },
+      {
+       "name": "a-4",
+       "n": 4,
+       "price": 6.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 4
+       }
+      },
+      {
+       "name": "b-0",
+       "n": 0,
+       "price": 0.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 0
+       }
+      },
+      {
+       "name": "b-1",
+       "n": 1,
+       "price": 1.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 1
+       }
+      },
+      {
+       "name": "b-2",
+       "n": 2,
+       "price": 3.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 2
+       }
+      },
+      {
+       "name": "b-3",
+       "n": 3,
+       "price": 4.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 3
+       }
+      },
+      {
+       "name": "b-4",
+       "n": 4,
+       "price": 6.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 4
+       }
+      }
+     ],
+     "result_count": 10,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 2,
+     "status": "completed",
+     "task_name": "Task a",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "a",
+      "count": 5,
+      "fail": false
+     },
+     "metadata": {},
+     "result": [
+      {
+       "name": "a-0",
+       "n": 0,
+       "price": 0.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 0
+       }
+      },
+      {
+       "name": "a-1",
+       "n": 1,
+       "price": 1.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 1
+       }
+      },
+      {
+       "name": "a-2",
+       "n": 2,
+       "price": 3.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 2
+       }
+      },
+      {
+       "name": "a-3",
+       "n": 3,
+       "price": 4.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 3
+       }
+      },
+      {
+       "name": "a-4",
+       "n": 4,
+       "price": 6.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 4
+       }
+      }
+     ],
+     "result_count": 5,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 3,
+     "status": "completed",
+     "task_name": "Task b",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "b",
+      "count": 5,
+      "fail": false
+     },
+     "metadata": {},
+     "result": [
+      {
+       "name": "b-0",
+       "n": 0,
+       "price": 0.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 0
+       }
+      },
+      {
+       "name": "b-1",
+       "n": 1,
+       "price": 1.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 1
+       }
+      },
+      {
+       "name": "b-2",
+       "n": 2,
+       "price": 3.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 2
+       }
+      },
+      {
+       "name": "b-3",
+       "n": 3,
+       "price": 4.5,
+       "active": false,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 3
+       }
+      },
+      {
+       "name": "b-4",
+       "n": 4,
+       "price": 6.0,
+       "active": true,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "info": {
+        "k": 4
+       }
+      }
+     ],
+     "result_count": 5,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 4,
+     "status": "failed",
+     "task_name": "Task bad",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "bad",
+      "count": 5,
+      "fail": true
+     },
+     "metadata": {},
+     "result": "<error>",
+     "result_count": 0,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/tasks?with_results=false&per_page=2&page=2",
+  "status": 200,
+  "body": {
+   "count": 4,
+   "total_pages": 2,
+   "next": null,
+   "previous": {
+    "page": 1,
+    "per_page": 2,
+    "with_results": false
+   },
+   "results": [
+    {
+     "id": 3,
+     "status": "completed",
+     "task_name": "Task b",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "b",
+      "count": 5,
+      "fail": false
+     },
+     "metadata": {},
+     "result_count": 5,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 4,
+     "status": "failed",
+     "task_name": "Task bad",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "bad",
+      "count": 5,
+      "fail": true
+     },
+     "metadata": {},
+     "result_count": 0,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/tasks?per_page=0",
+  "status": 400,
+  "body": {
+   "message": "Invalid 'per_page' parameter. It must be a positive integer."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/tasks?page=abc&per_page=2",
+  "status": 400,
+  "body": {
+   "message": "Invalid 'page' parameter. It must be a positive integer."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 5,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 5,
+   "total_pages": 3,
+   "next": {
+    "page": 3,
+    "per_page": 2
+   },
+   "previous": {
+    "page": 1,
+    "per_page": 2
+   },
+   "results": [
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 5,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 5,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 400,
+  "body": {
+   "message": "Invalid sort. Must be one of: no_sort, price_numeric_ascending_sort, price_numeric_descending_sort, name_alphabetic_ascending_sort, active_true_first_sort."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 2,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 1,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 2,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 2,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 1,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 400,
+  "body": {
+   "message": "Filters must be a dictionary"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 5,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "price": 12.0,
+     "label": "A-4",
+     "kk": 4
+    },
+    {
+     "name": "a-3",
+     "price": 9.0,
+     "label": "A-3",
+     "kk": 3
+    },
+    {
+     "name": "a-2",
+     "price": 6.0,
+     "label": "A-2",
+     "kk": 2
+    },
+    {
+     "name": "a-1",
+     "price": 3.0,
+     "label": "A-1",
+     "kk": 1
+    },
+    {
+     "name": "a-0",
+     "price": 0.0,
+     "label": "A-0",
+     "kk": 0
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 10,
+   "total_pages": 4,
+   "next": {
+    "page": 2,
+    "per_page": 3
+   },
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "tag": "A"
+    },
+    {
+     "name": "a-4",
+     "tag": "B"
+    },
+    {
+     "name": "a-3",
+     "tag": "A"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 400,
+  "body": {
+   "message": "Invalid view. Must be one of: overview, tags."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 400,
+  "body": {
+   "message": "page must be greater than or equal to 1"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/2/results",
+  "status": 400,
+  "body": {
+   "message": "page must be an integer"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "results body not object",
+  "status": 400,
+  "body": {
+   "message": "json body must be provided as an object"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/results",
+  "status": 200,
+  "body": {
+   "count": 10,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "b-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "b-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "b-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "b-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "b-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/results",
+  "status": 200,
+  "body": {
+   "count": 10,
+   "total_pages": 3,
+   "next": {
+    "page": 3,
+    "per_page": 4
+   },
+   "previous": {
+    "page": 1,
+    "per_page": 4
+   },
+   "results": [
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "b-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "b-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/results",
+  "status": 200,
+  "body": {
+   "count": 10,
+   "total_pages": 2,
+   "next": {
+    "page": 2,
+    "per_page": 7
+   },
+   "previous": null,
+   "results": [
+    {
+     "name": "a-0",
+     "price": 0.0,
+     "label": "A-0",
+     "kk": 0
+    },
+    {
+     "name": "a-1",
+     "price": 3.0,
+     "label": "A-1",
+     "kk": 1
+    },
+    {
+     "name": "a-2",
+     "price": 6.0,
+     "label": "A-2",
+     "kk": 2
+    },
+    {
+     "name": "a-3",
+     "price": 9.0,
+     "label": "A-3",
+     "kk": 3
+    },
+    {
+     "name": "a-4",
+     "price": 12.0,
+     "label": "A-4",
+     "kk": 4
+    },
+    {
+     "name": "b-0",
+     "price": 0.0,
+     "label": "B-0",
+     "kk": 0
+    },
+    {
+     "name": "b-1",
+     "price": 3.0,
+     "label": "B-1",
+     "kk": 1
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/results",
+  "status": 200,
+  "body": {
+   "count": 20,
+   "total_pages": 4,
+   "next": {
+    "page": 3,
+    "per_page": 5
+   },
+   "previous": {
+    "page": 1,
+    "per_page": 5
+   },
+   "results": [
+    {
+     "name": "a-3",
+     "tag": "B"
+    },
+    {
+     "name": "b-3",
+     "tag": "A"
+    },
+    {
+     "name": "b-3",
+     "tag": "B"
+    },
+    {
+     "name": "a-2",
+     "tag": "A"
+    },
+    {
+     "name": "a-2",
+     "tag": "B"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/download",
+  "status": 200,
+  "body": [
+   {
+    "name": "a-4",
+    "n": 4,
+    "price": 6.0,
+    "active": true,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 4
+    }
+   },
+   {
+    "name": "b-4",
+    "n": 4,
+    "price": 6.0,
+    "active": true,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 4
+    }
+   },
+   {
+    "name": "a-3",
+    "n": 3,
+    "price": 4.5,
+    "active": false,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 3
+    }
+   },
+   {
+    "name": "b-3",
+    "n": 3,
+    "price": 4.5,
+    "active": false,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 3
+    }
+   },
+   {
+    "name": "a-2",
+    "n": 2,
+    "price": 3.0,
+    "active": true,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 2
+    }
+   },
+   {
+    "name": "b-2",
+    "n": 2,
+    "price": 3.0,
+    "active": true,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 2
+    }
+   },
+   {
+    "name": "a-1",
+    "n": 1,
+    "price": 1.5,
+    "active": false,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 1
+    }
+   },
+   {
+    "name": "b-1",
+    "n": 1,
+    "price": 1.5,
+    "active": false,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 1
+    }
+   },
+   {
+    "name": "a-0",
+    "n": 0,
+    "price": 0.0,
+    "active": true,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 0
+    }
+   },
+   {
+    "name": "b-0",
+    "n": 0,
+    "price": 0.0,
+    "active": true,
+    "tags": [
+     "a",
+     "b"
+    ],
+    "info": {
+     "k": 0
+    }
+   }
+  ],
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/download",
+  "status": 200,
+  "content_type": "text/csv",
+  "disposition": "attachment; filename=\"all-task-1.csv\"",
+  "body": "name,n,price,active,tags,info\r\na-4,4,6.0,True,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 4}\"\r\nb-4,4,6.0,True,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 4}\"\r\na-3,3,4.5,False,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 3}\"\r\nb-3,3,4.5,False,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 3}\"\r\na-2,2,3.0,True,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 2}\"\r\nb-2,2,3.0,True,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 2}\"\r\na-1,1,1.5,False,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 1}\"\r\nb-1,1,1.5,False,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 1}\"\r\na-0,0,0.0,True,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 0}\"\r\nb-0,0,0.0,True,\"[\"\"a\"\", \"\"b\"\"]\",\"{\"\"k\"\": 0}\"\r\n",
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/download",
+  "status": 200,
+  "content_type": "text/csv",
+  "disposition": "attachment; filename=\"all-task-1-overview.csv\"",
+  "body": "name,price,label,kk\r\na-0,0.0,A-0,0\r\na-1,3.0,A-1,1\r\na-2,6.0,A-2,2\r\na-3,9.0,A-3,3\r\na-4,12.0,A-4,4\r\nb-0,0.0,B-0,0\r\nb-1,3.0,B-1,1\r\nb-2,6.0,B-2,2\r\nb-3,9.0,B-3,3\r\nb-4,12.0,B-4,4\r\n",
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/download",
+  "status": 200,
+  "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "disposition": "attachment; filename=\"all-task-1.xlsx\"",
+  "body": {
+   "sheet": "Sheet1",
+   "rows": [
+    [
+     "name",
+     "n",
+     "price",
+     "active",
+     "tags",
+     "info"
+    ],
+    [
+     "a-4",
+     "4",
+     "6",
+     "1",
+     "[\"a\", \"b\"]",
+     "{\"k\": 4}"
+    ],
+    [
+     "b-4",
+     "4",
+     "6",
+     "1",
+     "[\"a\", \"b\"]",
+     "{\"k\": 4}"
+    ],
+    [
+     "a-3",
+     "3",
+     "4.5",
+     "0",
+     "[\"a\", \"b\"]",
+     "{\"k\": 3}"
+    ],
+    [
+     "b-3",
+     "3",
+     "4.5",
+     "0",
+     "[\"a\", \"b\"]",
+     "{\"k\": 3}"
+    ],
+    [
+     "a-2",
+     "2",
+     "3",
+     "1",
+     "[\"a\", \"b\"]",
+     "{\"k\": 2}"
+    ],
+    [
+     "b-2",
+     "2",
+     "3",
+     "1",
+     "[\"a\", \"b\"]",
+     "{\"k\": 2}"
+    ],
+    [
+     "a-1",
+     "1",
+     "1.5",
+     "0",
+     "[\"a\", \"b\"]",
+     "{\"k\": 1}"
+    ],
+    [
+     "b-1",
+     "1",
+     "1.5",
+     "0",
+     "[\"a\", \"b\"]",
+     "{\"k\": 1}"
+    ],
+    [
+     "a-0",
+     "0",
+     "0",
+     "1",
+     "[\"a\", \"b\"]",
+     "{\"k\": 0}"
+    ],
+    [
+     "b-0",
+     "0",
+     "0",
+     "1",
+     "[\"a\", \"b\"]",
+     "{\"k\": 0}"
+    ]
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/download",
+  "status": 400,
+  "body": {
+   "message": "Invalid format.  Must be one of: JSON, CSV, Excel"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/1/download",
+  "status": 400,
+  "body": {
+   "message": "convert_to_english must be a boolean"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "download failed task",
+  "status": 400,
+  "body": {
+   "message": "No Results"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/ui/tasks",
+  "status": 200,
+  "body": {
+   "count": 4,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 1,
+     "status": "failed",
+     "task_name": "All Task",
+     "result_count": 10,
+     "is_all_task": true,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 2,
+     "status": "completed",
+     "task_name": "Task a",
+     "result_count": 5,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 3,
+     "status": "completed",
+     "task_name": "Task b",
+     "result_count": 5,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 4,
+     "status": "failed",
+     "task_name": "Task bad",
+     "result_count": 0,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/ui/tasks?page=2",
+  "status": 200,
+  "body": {
+   "count": 4,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 1,
+     "status": "failed",
+     "task_name": "All Task",
+     "result_count": 10,
+     "is_all_task": true,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 2,
+     "status": "completed",
+     "task_name": "Task a",
+     "result_count": 5,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 3,
+     "status": "completed",
+     "task_name": "Task b",
+     "result_count": 5,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 4,
+     "status": "failed",
+     "task_name": "Task bad",
+     "result_count": 0,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/ui/tasks?page=-1",
+  "status": 400,
+  "body": {
+   "message": "Invalid 'page' parameter. It must be a positive integer."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/1/results",
+  "status": 200,
+  "body": {
+   "count": 10,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "b-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "b-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    },
+    {
+     "name": "a-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "b-2",
+     "n": 2,
+     "price": 3.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 2
+     }
+    },
+    {
+     "name": "a-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "b-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    },
+    {
+     "name": "a-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "b-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    }
+   ],
+   "hidden_fields": [],
+   "task": {
+    "scraper_name": "scrape",
+    "status": "failed",
+    "updated_at": "<ts>"
+   }
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/1/results?force_apply_first_view=true",
+  "status": 200,
+  "body": {
+   "count": 10,
+   "total_pages": 4,
+   "next": {
+    "page": 2,
+    "per_page": 3
+   },
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "price": 12.0,
+     "label": "A-4",
+     "kk": 4
+    },
+    {
+     "name": "b-4",
+     "price": 12.0,
+     "label": "B-4",
+     "kk": 4
+    },
+    {
+     "name": "a-3",
+     "price": 9.0,
+     "label": "A-3",
+     "kk": 3
+    }
+   ],
+   "hidden_fields": [],
+   "task": {
+    "scraper_name": "scrape",
+    "status": "failed",
+    "updated_at": "<ts>"
+   }
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/2/results",
+  "status": 200,
+  "body": {
+   "count": 2,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "name": "a-4",
+     "n": 4,
+     "price": 6.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 4
+     }
+    },
+    {
+     "name": "a-3",
+     "n": 3,
+     "price": 4.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 3
+     }
+    }
+   ],
+   "hidden_fields": [],
+   "task": {
+    "scraper_name": "scrape",
+    "status": "completed",
+    "updated_at": "<ts>"
+   }
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-any-task-updated",
+  "status": 200,
+  "body": {
+   "result": true
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-any-task-updated",
+  "status": 200,
+  "body": {
+   "result": false
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-any-task-updated",
+  "status": 400,
+  "body": {
+   "message": "'pending_task_ids' must be a list of integers"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-task-updated",
+  "status": 200,
+  "body": {
+   "result": true
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-task-updated",
+  "status": 200,
+  "body": {
+   "result": false
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-task-updated",
+  "status": 200,
+  "body": {
+   "result": true
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-task-updated",
+  "status": 400,
+  "body": {
+   "message": "'last_updated' must be in valid ISO 8601 format"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/ui/tasks/is-task-updated",
+  "status": 404,
+  "body": {
+   "status": 404,
+   "message": "Task 4242 not found"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/create-task-sync",
+  "status": 200,
+  "body": {
+   "id": 5,
+   "status": "completed",
+   "task_name": "Task 5",
+   "scraper_name": "plain",
+   "scraper_type": "task",
+   "is_all_task": false,
+   "is_sync": true,
+   "parent_task_id": null,
+   "duration": "<dur>",
+   "started_at": "<ts>",
+   "finished_at": "<ts>",
+   "data": {
+    "x": 1
+   },
+   "metadata": {},
+   "result": [
+    {
+     "echo": {
+      "x": 1
+     }
+    }
+   ],
+   "result_count": 1,
+   "created_at": "<ts>",
+   "updated_at": "<ts>"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "sync list",
+  "status": 200,
+  "body": [
+   {
+    "id": 6,
+    "status": "completed",
+    "task_name": "Task 6",
+    "scraper_name": "plain",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": true,
+    "parent_task_id": null,
+    "duration": "<dur>",
+    "started_at": "<ts>",
+    "finished_at": "<ts>",
+    "data": {
+     "x": 2
+    },
+    "metadata": {},
+    "result": [
+     {
+      "echo": {
+       "x": 2
+      }
+     }
+    ],
+    "result_count": 1,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 7,
+    "status": "completed",
+    "task_name": "Task 7",
+    "scraper_name": "plain",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": true,
+    "parent_task_id": null,
+    "duration": "<dur>",
+    "started_at": "<ts>",
+    "finished_at": "<ts>",
+    "data": {
+     "x": 3
+    },
+    "metadata": {},
+    "result": [
+     {
+      "echo": {
+       "x": 3
+      }
+     }
+    ],
+    "result_count": 1,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   }
+  ],
+  "cors": "*"
+ },
+ {
+  "call": "async list",
+  "status": 200,
+  "body": [
+   {
+    "id": 8,
+    "status": "pending",
+    "task_name": "Task 8",
+    "scraper_name": "plain",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": null,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "x": 4
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 9,
+    "status": "pending",
+    "task_name": "Task 9",
+    "scraper_name": "plain",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": null,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "x": 5
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   }
+  ],
+  "cors": "*"
+ },
+ {
+  "call": "GET /api/tasks?with_results=false",
+  "status": 200,
+  "body": {
+   "count": 9,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 9,
+     "status": "completed",
+     "task_name": "Task 9",
+     "scraper_name": "plain",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "x": 5
+     },
+     "metadata": {},
+     "result_count": 1,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 8,
+     "status": "completed",
+     "task_name": "Task 8",
+     "scraper_name": "plain",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "x": 4
+     },
+     "metadata": {},
+     "result_count": 1,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 7,
+     "status": "completed",
+     "task_name": "Task 7",
+     "scraper_name": "plain",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": true,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "x": 3
+     },
+     "metadata": {},
+     "result_count": 1,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 6,
+     "status": "completed",
+     "task_name": "Task 6",
+     "scraper_name": "plain",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": true,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "x": 2
+     },
+     "metadata": {},
+     "result_count": 1,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 5,
+     "status": "completed",
+     "task_name": "Task 5",
+     "scraper_name": "plain",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": true,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "x": 1
+     },
+     "metadata": {},
+     "result_count": 1,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 1,
+     "status": "failed",
+     "task_name": "All Task",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": true,
+     "is_sync": false,
+     "parent_task_id": null,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "queries": [
+       "a",
+       "b",
+       "bad"
+      ],
+      "count": 5,
+      "fail": true
+     },
+     "metadata": {},
+     "result_count": 10,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 2,
+     "status": "completed",
+     "task_name": "Task a",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "a",
+      "count": 5,
+      "fail": false
+     },
+     "metadata": {},
+     "result_count": 5,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 3,
+     "status": "completed",
+     "task_name": "Task b",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "b",
+      "count": 5,
+      "fail": false
+     },
+     "metadata": {},
+     "result_count": 5,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": 4,
+     "status": "failed",
+     "task_name": "Task bad",
+     "scraper_name": "scrape",
+     "scraper_type": "task",
+     "is_all_task": false,
+     "is_sync": false,
+     "parent_task_id": 1,
+     "duration": "<dur>",
+     "started_at": "<ts>",
+     "finished_at": "<ts>",
+     "data": {
+      "q": "bad",
+      "count": 5,
+      "fail": true
+     },
+     "metadata": {},
+     "result_count": 0,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "empty split",
+  "status": 200,
+  "body": [],
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/create-task-async",
+  "status": 200,
+  "body": [
+   {
+    "id": 10,
+    "status": "pending",
+    "task_name": "All Task",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": true,
+    "is_sync": false,
+    "parent_task_id": null,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "queries": [
+      "z1",
+      "z2"
+     ],
+     "count": 2
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 11,
+    "status": "pending",
+    "task_name": "Task z1",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": 10,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "q": "z1",
+     "count": 2,
+     "fail": null
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   },
+   {
+    "id": 12,
+    "status": "pending",
+    "task_name": "Task z2",
+    "scraper_name": "scrape",
+    "scraper_type": "task",
+    "is_all_task": false,
+    "is_sync": false,
+    "parent_task_id": 10,
+    "duration": null,
+    "started_at": null,
+    "finished_at": null,
+    "data": {
+     "q": "z2",
+     "count": 2,
+     "fail": null
+    },
+    "metadata": {},
+    "result": null,
+    "result_count": 0,
+    "created_at": "<ts>",
+    "updated_at": "<ts>"
+   }
+  ],
+  "cors": "*"
+ },
+ {
+  "call": "delete one child",
+  "status": 200,
+  "body": {
+   "message": "OK"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "all task after child delete",
+  "status": 200,
+  "body": {
+   "id": 10,
+   "status": "completed",
+   "task_name": "All Task",
+   "scraper_name": "scrape",
+   "scraper_type": "task",
+   "is_all_task": true,
+   "is_sync": false,
+   "parent_task_id": null,
+   "duration": "<dur>",
+   "started_at": "<ts>",
+   "finished_at": "<ts>",
+   "data": {
+    "queries": [
+     "z1",
+     "z2"
+    ],
+    "count": 2
+   },
+   "metadata": {},
+   "result": [
+    {
+     "name": "z2-0",
+     "n": 0,
+     "price": 0.0,
+     "active": true,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 0
+     }
+    },
+    {
+     "name": "z2-1",
+     "n": 1,
+     "price": 1.5,
+     "active": false,
+     "tags": [
+      "a",
+      "b"
+     ],
+     "info": {
+      "k": 1
+     }
+    }
+   ],
+   "result_count": 2,
+   "created_at": "<ts>",
+   "updated_at": "<ts>"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "abort finished child (remaining one)",
+  "status": 200,
+  "body": {
+   "message": "OK"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "POST /api/tasks/bulk-delete",
+  "status": 200,
+  "body": {
+   "message": "OK"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "bulk abort empty",
+  "status": 400,
+  "body": {
+   "message": "'task_ids' must be provided"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "bulk abort bad",
+  "status": 400,
+  "body": {
+   "message": "'task_ids' must be a list of integers"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "PATCH /api/ui/tasks?page=1",
+  "status": 200,
+  "body": {
+   "count": 9,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 10,
+     "status": "aborted",
+     "task_name": "All Task",
+     "result_count": 2,
+     "is_all_task": true,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 12,
+     "status": "aborted",
+     "task_name": "Task z2",
+     "result_count": 2,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 9,
+     "status": "completed",
+     "task_name": "Task 9",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 8,
+     "status": "completed",
+     "task_name": "Task 8",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 7,
+     "status": "completed",
+     "task_name": "Task 7",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 6,
+     "status": "completed",
+     "task_name": "Task 6",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 5,
+     "status": "completed",
+     "task_name": "Task 5",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 1,
+     "status": "completed",
+     "task_name": "All Task",
+     "result_count": 5,
+     "is_all_task": true,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 2,
+     "status": "completed",
+     "task_name": "Task a",
+     "result_count": 5,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "PATCH /api/ui/tasks?page=x",
+  "status": 400,
+  "body": {
+   "message": "Invalid 'page' parameter. Must be a positive integer."
+  },
+  "cors": "*"
+ },
+ {
+  "call": "PATCH /api/ui/tasks?page=1",
+  "status": 400,
+  "body": {
+   "message": "'action' must be either \"abort\" or \"delete\""
+  },
+  "cors": "*"
+ },
+ {
+  "call": "delete all task",
+  "status": 200,
+  "body": {
+   "message": "OK"
+  },
+  "cors": "*"
+ },
+ {
+  "call": "final ui list",
+  "status": 200,
+  "body": {
+   "count": 7,
+   "total_pages": 1,
+   "next": null,
+   "previous": null,
+   "results": [
+    {
+     "id": 10,
+     "status": "aborted",
+     "task_name": "All Task",
+     "result_count": 2,
+     "is_all_task": true,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 12,
+     "status": "aborted",
+     "task_name": "Task z2",
+     "result_count": 2,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 9,
+     "status": "completed",
+     "task_name": "Task 9",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 8,
+     "status": "completed",
+     "task_name": "Task 8",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 7,
+     "status": "completed",
+     "task_name": "Task 7",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 6,
+     "status": "completed",
+     "task_name": "Task 6",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    },
+    {
+     "id": 5,
+     "status": "completed",
+     "task_name": "Task 5",
+     "result_count": 1,
+     "is_all_task": false,
+     "started_at": "<ts>",
+     "finished_at": "<ts>"
+    }
+   ]
+  },
+  "cors": "*"
+ },
+ {
+  "call": "cors preflight",
+  "status": 200,
+  "content_type": "text/html; charset=UTF-8",
+  "disposition": null,
+  "body": "",
+  "cors": "*"
+ }
+]

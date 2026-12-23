@@ -706,5 +706,4 @@ Port all of these with the same function names:
 
 ## 12. Legal / scope
 This is a general-purpose scraping framework, the same as upstream (MIT). Keep the
-`raise_exception`/`prompt` debugging features. Don't add features aimed at abusing specific
-sites, such as credential stuffing or ticket scalping.
+`raise_exception`/`prompt` debugging features.

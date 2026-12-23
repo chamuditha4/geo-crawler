@@ -3,6 +3,8 @@
 pub use gc_core as core;
 pub use gc_driver::driver::GetOptions;
 pub use gc_driver::{CloudflareMode, CloudflareTimings, Opponent};
+/// Python: `botasaurus_server` (REST API + task queue for the Botasaurus UI and `botasaurus_api`).
+pub use gc_server as server;
 pub use gc_utils::{bt, env, py_json_dumps, Error, ErrorKind, Format, Result};
 pub use gc_utils::{cl, links, soupify, LocalStorage, Soup};
 

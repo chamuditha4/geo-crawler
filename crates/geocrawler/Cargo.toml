@@ -10,6 +10,7 @@ gc-core.workspace = true
 gc-driver.workspace = true
 gc-request.workspace = true
 gc-macros.workspace = true
+gc-server.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 tokio.workspace = true
@@ -39,6 +40,10 @@ path = "../../examples/cloudflare.rs"
 [[example]]
 name = "bench_server"
 path = "../../examples/bench_server.rs"
+
+[[example]]
+name = "server"
+path = "../../examples/server.rs"
 
 [[example]]
 name = "browser"

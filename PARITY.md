@@ -104,4 +104,9 @@
 | `run_cdp_command(command)` (Python) | takes a `cdp.*` command object | `run_cdp_command(method, params=None)` | There is no Python `cdp` module here. |
 | Python scraper errors | full traceback printed | the exception text printed by the runner; the original exception is re-raised when `raise_exception=True` | The Rust runner owns retry/logging. |
 | `soupify` | botasaurus's own wrapper | `BeautifulSoup(html, "html.parser")` (needs `beautifulsoup4`) | Same object type user code expects. |
-
+| Server database | SQLAlchemy: SQLite, Postgres, MySQL | SQLite only | `database_url` for other engines is not ported (listed in PROGRESS.md). |
+| Server input validation | `botasaurus-controls` through the `javascript` bridge | the same npm package in one persistent Node process (JSON lines) | No Python↔JS bridge; passthrough with a startup warning if unavailable. |
+| Server threads | one thread per task, DB access under SQLAlchemy sessions | tokio tasks, one SQLite connection behind a mutex | Same observable queue behaviour. |
+| Server unknown routes | bottle's HTML 404/405 page | JSON `{"message": ...}` | Nothing in the UI/client depends on it. |
+| Server failed-task result | the Python traceback | the error text of the Rust runner | No Python traceback exists. |
+| `Server.cache` + `DontCache` | `return_dont_cache_as_is=True` | not wired through the wrapped runners yet | Listed in PROGRESS.md. |

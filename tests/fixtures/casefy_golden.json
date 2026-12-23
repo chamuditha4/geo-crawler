@@ -1,0 +1,157 @@
+{
+ "price": {
+  "snake": "price",
+  "kebab": "price",
+  "title": "Price"
+ },
+ "Price": {
+  "snake": "price",
+  "kebab": "price",
+  "title": "Price"
+ },
+ "go_to_x": {
+  "snake": "go_to_x",
+  "kebab": "go-to-x",
+  "title": "Go To X"
+ },
+ "MinNumberInput": {
+  "snake": "min_number_input",
+  "kebab": "min-number-input",
+  "title": "Min Number Input"
+ },
+ "BoolSelectDropdown": {
+  "snake": "bool_select_dropdown",
+  "kebab": "bool-select-dropdown",
+  "title": "Bool Select Dropdown"
+ },
+ "Task a": {
+  "snake": "task_a",
+  "kebab": "task-a",
+  "title": "Task A"
+ },
+ "Task bad": {
+  "snake": "task_bad",
+  "kebab": "task-bad",
+  "title": "Task Bad"
+ },
+ "All Task": {
+  "snake": "all_task",
+  "kebab": "all-task",
+  "title": "All Task"
+ },
+ "Task 12": {
+  "snake": "task_12",
+  "kebab": "task-12",
+  "title": "Task 12"
+ },
+ "all-task-1": {
+  "snake": "all_task_1",
+  "kebab": "all-task-1",
+  "title": "All Task 1"
+ },
+ "HTTPServer": {
+  "snake": "h_t_t_p_server",
+  "kebab": "h-t-t-p-server",
+  "title": "H T T P Server"
+ },
+ "getHTTPResponse2xx": {
+  "snake": "get_h_t_t_p_response_2_xx",
+  "kebab": "get-h-t-t-p-response-2-xx",
+  "title": "Get H T T P Response 2 Xx"
+ },
+ "name": {
+  "snake": "name",
+  "kebab": "name",
+  "title": "Name"
+ },
+ "X": {
+  "snake": "x",
+  "kebab": "x",
+  "title": "X"
+ },
+ "": {
+  "snake": "",
+  "kebab": "",
+  "title": ""
+ },
+ "a_b__c": {
+  "snake": "a_b_c",
+  "kebab": "a-b-c",
+  "title": "A B C"
+ },
+ "some  spaces here": {
+  "snake": "some_spaces_here",
+  "kebab": "some-spaces-here",
+  "title": "Some Spaces Here"
+ },
+ "Overview": {
+  "snake": "overview",
+  "kebab": "overview",
+  "title": "Overview"
+ },
+ "My View 2": {
+  "snake": "my_view_2",
+  "kebab": "my-view-2",
+  "title": "My View 2"
+ },
+ "already-kebab": {
+  "snake": "already_kebab",
+  "kebab": "already-kebab",
+  "title": "Already Kebab"
+ },
+ "CamelCaseTitle": {
+  "snake": "camel_case_title",
+  "kebab": "camel-case-title",
+  "title": "Camel Case Title"
+ },
+ "snake_case_title": {
+  "snake": "snake_case_title",
+  "kebab": "snake-case-title",
+  "title": "Snake Case Title"
+ },
+ "title_with_123_numbers": {
+  "snake": "title_with_123_numbers",
+  "kebab": "title-with-123-numbers",
+  "title": "Title With 123 Numbers"
+ },
+ "ünï cödé": {
+  "snake": "ünï_cödé",
+  "kebab": "ünï-cödé",
+  "title": "Ünï Cödé"
+ },
+ "UPPER CASE": {
+  "snake": "upper_case",
+  "kebab": "upper-case",
+  "title": "Upper Case"
+ },
+ "x1y2": {
+  "snake": "x_1_y_2",
+  "kebab": "x-1-y-2",
+  "title": "X 1 Y 2"
+ },
+ "a1": {
+  "snake": "a_1",
+  "kebab": "a-1",
+  "title": "A 1"
+ },
+ "1a": {
+  "snake": "1_a",
+  "kebab": "1-a",
+  "title": "1 A"
+ },
+ "Task Z1": {
+  "snake": "task_z_1",
+  "kebab": "task-z-1",
+  "title": "Task Z 1"
+ },
+ "review count": {
+  "snake": "review_count",
+  "kebab": "review-count",
+  "title": "Review Count"
+ },
+ "e-mail": {
+  "snake": "e_mail",
+  "kebab": "e-mail",
+  "title": "E Mail"
+ }
+}

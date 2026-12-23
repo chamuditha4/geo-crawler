@@ -232,6 +232,11 @@ pub struct Task {
 }
 
 impl Task {
+    /// The options this scraper was configured with.
+    pub fn options(&self) -> &TaskOptions {
+        &self.inner.opts
+    }
+
     /// Wrap `f(data) -> Result<output>`. The cache namespace / output filename is the function's
     /// name (Python `func.__name__`); override it with [`Task::named`].
     pub fn scraper<D, R, F, Fut>(f: F) -> Self

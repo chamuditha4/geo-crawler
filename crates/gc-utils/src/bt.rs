@@ -266,6 +266,39 @@ fn csv_line(fields: &[String], out: &mut String) {
     out.push_str("\r\n");
 }
 
+/// `csv.DictWriter(fieldnames).writeheader(); writerows(convert_nested_to_json(rows))` as one string (botasaurus_server's
+/// `make_csv`): missing keys are empty cells, nested values JSON strings, `\r\n` line ends.
+pub fn csv_text(rows: &[Map<String, Value>], fieldnames: &[String]) -> String {
+    let rows = nested_to_json(rows.to_vec(), false);
+    let mut out = String::new();
+    csv_line(fieldnames, &mut out);
+    for r in &rows {
+        let cells: Vec<String> = fieldnames
+            .iter()
+            .map(|f| r.get(f).map(py_str).unwrap_or_default())
+            .collect();
+        csv_line(&cells, &mut out);
+    }
+    out
+}
+
+/// The `.xlsx` bytes of `data` (list of dicts), like `bt.write_excel` but in memory.
+pub fn excel_bytes(data: &Value, convert_strings_to_urls: bool) -> Result<Vec<u8>> {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let path = std::env::temp_dir()
+        .join(format!(
+            "gc-xlsx-{}-{}.xlsx",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ))
+        .display()
+        .to_string();
+    let written = write_excel(data, &path, false, convert_strings_to_urls);
+    let bytes = written.and_then(|_| Ok(std::fs::read(&path)?));
+    let _ = std::fs::remove_file(&path);
+    bytes
+}
+
 /// Python: `bt.write_csv(data, filename, log=True)`. Nested values become JSON strings.
 pub fn write_csv(data: &Value, filename: &str, log: bool) -> Result<String> {
     let rows = nested_to_json(clean_data(data), false);

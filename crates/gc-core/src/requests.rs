@@ -64,6 +64,11 @@ fn last_segment(t: &str) -> String {
 }
 
 impl Requests {
+    /// The options this scraper was configured with.
+    pub fn options(&self) -> &RequestsOptions {
+        &self.inner.opts
+    }
+
     /// Wrap `async fn(Request, D) -> Result<R>`; the name (cache folder / output file) is the function's name.
     pub fn scraper<D, R, F, Fut>(f: F) -> Self
     where

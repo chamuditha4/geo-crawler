@@ -458,4 +458,45 @@ handler callbacks from Python, human-mode click, `Request` verbs. The Rust gates
 - Python's `soupify` is a thin `BeautifulSoup` wrapper (requires `beautifulsoup4`); parsing in the Rust `Soup` is not exposed.
 - Not run in `cargo test --workspace` (needs an interpreter and maturin): run `pytest crates/gc-py/tests` after `maturin develop`.
 
-## Phase 9 — server/UI/API — only after the user confirms
+## Phase 9 — server/UI/API (`gc-server`) — DONE for the REST contract; gaps listed below
+
+### What exists (`crates/gc-server`, re-exported as `geocrawler::server`)
+- `Server` builder (Python: the `Server` singleton): `add_scraper(ScraperSpec)`, `configure`, `set_rate_limit`, `enable_cache`,
+  `data_dir`, `database_file`, `controls`, then `.serve(addr)` (or `.start()` + `gc_server::router(shared)` to embed it).
+- `ScraperSpec::from_task/from_requests/from_browser` wrap the Phase 3/5 runners (server overrides as in Python: no output,
+  no cache, `raise_exception`, `close_on_crash`, no error logs, metadata passed); `ScraperSpec::new` takes any async fn.
+  Options: `display_name`, `get_task_name`, `create_all_task`, `split_task`, `filters`, `sorts`, `views`, `remove_duplicates_by`, `input_js`.
+- All 12 filters, all sorts (incl. date sorts and the `no_sort` composite), views (`Field`, `CustomField`, `ExpandDictField`,
+  `ExpandListField`, `show_if`, hidden fields) with Python's quirks, `casefy` ported against a golden file made by the real library.
+- SQLite `tasks` table with the SQLAlchemy schema/timestamp formats (a `db.sqlite3` is interchangeable), `task_results/tasks/*.json|ndjson`
+  and `task_results/cache/<scraper>-<sha256>.json` in Python's layout and key (`json.dumps(sort_keys=True)`).
+- Executor: 1 s tick, per-type rate limits (browser 1 / request 30 / task 30), startup repair, parent ("All Task") aggregation,
+  abort/delete bookkeeping, result cache, panics become failed tasks.
+- Every route in `task_routes.py` (create async/sync, list, get, results, download json/csv/excel, abort, delete, bulk, UI config,
+  UI polling, UI list/patch/results), validation messages, CORS headers, error bodies.
+- Input validation: a long-lived Node process runs the real `botasaurus-controls` package (`NodeControls`, searched from the data
+  dir like Node does from the cwd). If Node or the package is missing, the server prints a warning and accepts data as submitted.
+- `bt::csv_text` / `bt::excel_bytes` added to `gc-utils` for the download route.
+
+### How it was verified (no mocks of the thing being tested)
+- **Transcript oracle:** the REAL Python `botasaurus_server` (reference clone; only `botasaurus-controls` stubbed) was driven through a
+  78-step scripted conversation (`tests/fixtures/gen/server_oracle/`); `tests/oracle.rs` replays the same conversation over HTTP
+  against this server and requires an identical transcript (bodies, statuses, CORS, download headers, csv bytes, xlsx cells, pagination,
+  every validation message). The recorded transcript was reproduced byte-for-byte by a second independent Python run.
+- **Real client:** `tests/api_client.rs` drives this server with the real `botasaurus_api.Api` Python client.
+- **Executor behaviour** (`tests/behaviour.rs`): cache hit skips the scraper (file name equals Python's sha256 computed by Python), restart
+  repair, abort while running, panic isolation, rate-limit peak concurrency.
+- **Real controls** (`tests/node_controls.rs`, `--features e2e -- --ignored`, needs network for `npm i botasaurus-controls`): defaults filled,
+  required errors, JS syntax errors, missing package.
+
+### Bugs the oracle found
+- the UI results route keeps `hidden_fields` while the plain one removes it; `OPTIONS` answers `text/html` with an empty body.
+
+### Not done / honest limits
+- The Next.js UI itself (botasaurus-starter) is not built or run here; only the API it calls is verified.
+- Postgres `database_url`, the Kubernetes master/worker executors (`k8s.py`, `master_executor.py`, `worker_executor.py`), `run.py`'s
+  CLI/port-killing and the desktop packaging are not ported.
+- `DontCache` returned from a server scraper is honoured only if the wrapped runner reports it (the `@task` wrapper does not yet).
+- Python scraper functions cannot be registered from `geocrawler` (gc-py) yet: only Rust scrapers.
+- Unknown routes answer a JSON 404/405 (bottle answers an HTML page).
+- The executor ticks once per second like Python, so a task starts up to 1 s after creation.

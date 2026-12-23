@@ -1206,6 +1206,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "deunicode"
+version = "1.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1605,6 +1611,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "gc-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "deunicode",
+ "futures-util",
+ "gc-core",
+ "gc-utils",
+ "http-body-util",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "gc-stealth"
 version = "0.1.0"
 dependencies = [
@@ -1657,6 +1685,7 @@ dependencies = [
  "gc-driver",
  "gc-macros",
  "gc-request",
+ "gc-server",
  "gc-utils",
  "serde",
  "serde_json",
