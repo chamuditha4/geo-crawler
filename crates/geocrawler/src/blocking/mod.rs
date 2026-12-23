@@ -175,6 +175,25 @@ impl Browser {
         }))
     }
 
+    /// Python: a scraper taking `(driver, data, metadata)`.
+    pub fn named_with_metadata<D, M, R, F>(name: impl Into<String>, f: F) -> Self
+    where
+        D: DeserializeOwned + Send + 'static,
+        M: DeserializeOwned + Send + 'static,
+        R: gc_core::IntoTaskOutput + Send + 'static,
+        F: Fn(&Driver, D, M) -> Result<R> + Send + Sync + 'static,
+    {
+        let f = Arc::new(f);
+        let name = name.into();
+        let inner = gc_core::Browser::scraper_with_metadata(
+            move |driver: &gc_driver::Driver, data: D, meta: M| {
+                let (f, driver) = (f.clone(), driver.clone());
+                async move { on_blocking_thread(move || f(&Driver(driver), data, meta)).await }
+            },
+        );
+        Browser(inner.name(name))
+    }
+
     /// [`Browser::named`] using the function's own name (fn items only; closures need `named`).
     pub fn scraper<D, R, F>(f: F) -> Self
     where
@@ -211,6 +230,24 @@ impl Requests {
         }))
     }
 
+    /// Python: a scraper taking `(request, data, metadata)`.
+    pub fn named_with_metadata<D, M, R, F>(name: impl Into<String>, f: F) -> Self
+    where
+        D: DeserializeOwned + Send + 'static,
+        M: DeserializeOwned + Send + 'static,
+        R: gc_core::IntoTaskOutput + Send + 'static,
+        F: Fn(gc_request::Request, D, M) -> Result<R> + Send + Sync + 'static,
+    {
+        let f = Arc::new(f);
+        let inner = gc_core::Requests::scraper_with_metadata(
+            move |req: gc_request::Request, data: D, meta: M| {
+                let f = f.clone();
+                async move { on_blocking_thread(move || f(req, data, meta)).await }
+            },
+        );
+        Requests(inner.name(name))
+    }
+
     pub fn scraper<D, R, F>(f: F) -> Self
     where
         D: DeserializeOwned + Send + 'static,
@@ -242,6 +279,22 @@ impl Task {
             let f = f.clone();
             on_blocking_thread(move || f(data))
         }))
+    }
+
+    /// Python: a scraper taking `(data, metadata)`.
+    pub fn named_with_metadata<D, M, R, F>(name: impl Into<String>, f: F) -> Self
+    where
+        D: DeserializeOwned + Send + 'static,
+        M: DeserializeOwned + Send + 'static,
+        R: gc_core::IntoTaskOutput + Send + 'static,
+        F: Fn(D, M) -> Result<R> + Send + Sync + 'static,
+    {
+        let f = Arc::new(f);
+        let inner = gc_core::Task::scraper_with_metadata(move |data: D, meta: M| {
+            let f = f.clone();
+            async move { on_blocking_thread(move || f(data, meta)).await }
+        });
+        Task(inner.name(name))
     }
 
     pub fn scraper<D, R, F>(f: F) -> Self

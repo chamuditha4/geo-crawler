@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.5,<2"]
+build-backend = "maturin"
+
+[project]
+name = "geocrawler"
+version = "0.1.0"
+description = "Botasaurus, rewritten in Rust (drop-in Python API)"
+requires-python = ">=3.9"
+dependencies = ["beautifulsoup4"]
+license = { text = "MIT" }
+
+[tool.maturin]
+manifest-path = "crates/gc-py/Cargo.toml"
+python-source = "crates/gc-py/python"
+module-name = "geocrawler._native"
+features = ["pyo3/extension-module"]

@@ -101,4 +101,7 @@
 | Messages | printed | printed and kept in `Driver::cloudflare_log()` | Testability. |
 | Decorators | `@browser(...) def f(driver, data)` — `f(data)` runs it | `#[browser(...)] async fn f(..)` — `f()` returns the configured scraper, `f().run(data).await` runs it | A Rust attribute cannot change a function's signature to "takes the data and runs"; the builder is returned so it can still be tweaked per call. |
 | Blocking API | everything is sync | `geocrawler::blocking`: sync mirrors of `Driver`/`Element`, sync-closure runners on `spawn_blocking` | CLAUDE.md §2/§10. `block_on` must not be called from a current-thread runtime's own thread. |
+| `run_cdp_command(command)` (Python) | takes a `cdp.*` command object | `run_cdp_command(method, params=None)` | There is no Python `cdp` module here. |
+| Python scraper errors | full traceback printed | the exception text printed by the runner; the original exception is re-raised when `raise_exception=True` | The Rust runner owns retry/logging. |
+| `soupify` | botasaurus's own wrapper | `BeautifulSoup(html, "html.parser")` (needs `beautifulsoup4`) | Same object type user code expects. |
 

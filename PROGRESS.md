@@ -421,5 +421,41 @@ operations are slower in Rust (1.2–2.3×)** because each hops to tokio's block
 `cargo fmt --check`, `cargo clippy --workspace --all-targets --features e2e -- -D warnings`, `cargo test --workspace` and
 `cargo test --workspace --features e2e -- --ignored` (real proxy, real Cloudflare demos) all pass. (A doc example marked
 `ignore` is *run* by `-- --ignored`; the macro docs now use `text` blocks.)
-## Phase 8 — PyO3 bindings — NOT STARTED
+## Phase 8 — PyO3 bindings (`gc-py`) — DONE for the README surface; gaps listed below
+
+### What exists
+- `crates/gc-py` (module `geocrawler._native`, abi3 ≥ 3.9, built with `maturin develop`) + the Python package
+  `crates/gc-py/python/geocrawler/`: `from geocrawler import browser, request, task, Driver, Element, Request, Response,
+  soupify, Cache, DontCache, bt, cl, Formats, Lang, UserAgent, WindowSize, Wait` and all 25 exception classes
+  (`DriverException` base, same names as botasaurus). The original import paths also work
+  (`geocrawler.browser`, `.request`, `.task`, `.soupify`, `.cache`, `.dontcache`, `.bt`, `.cl`, `.lang`, ... — the
+  `browser`/`request`/`task` modules are *callable*, so `from geocrawler import browser` is the decorator).
+- Decorators accept bare (`@browser`) and parameterised (`@browser(parallel=4, ...)`) forms, per-call overrides
+  (`f(data, parallel=2)`), `data=`/`metadata=` (a 3-parameter function receives metadata), `run_async=True`
+  (`AsyncResult.get()/is_completed()`), `async_queue=True` (`put(items, metadata=)`/`get()`, de-duplicated, flattened),
+  `DontCache`, `must_raise_exceptions=[ExceptionClass]`, and re-raise the user's **own** exception with
+  `raise_exception=True`. Unknown options raise `TypeError`; unsupported ones (`cache_storage`, `create_driver`) raise
+  `NotImplementedError` — nothing is silently ignored.
+- `Driver`: 117 of the 130 public names in `driver.py` (properties like `title`/`current_url`/`page_html` are properties, as in
+  Python), `Element`, `driver.requests`, `driver.local_storage`, `driver.profile`, event handlers, human mode. Every call
+  releases the GIL while Chrome works. `Request`/`Response` (all verbs, `params/headers/cookies/data/json/timeout/...`).
+- `bt` (12 functions), `cl` (17), `Cache` (static API subset) with botasaurus's names and defaults.
+
+### Verified
+`crates/gc-py/tests` (pytest, 17 tests, real Chrome, local server): the README "scrape heading" examples for `@browser` and
+`@request` run with **only the import line changed** (`from geocrawler.browser import browser, Driver`), output files match
+the botasaurus layout, caching/DontCache/retry/metadata/async/queue, exception mapping (`ElementWithSelectorNotFoundException`
+and `must_raise_exceptions`), parallel browsers keep input order, `Driver`/`Element` API, `driver.requests`, local storage, CDP
+handler callbacks from Python, human-mode click, `Request` verbs. The Rust gates (`fmt`, `clippy -D warnings`) stay clean.
+
+### Gaps (honest)
+- Not bound: `Tab` objects (`switch_to_tab`, `open_link_in_new_tab` returns nothing), `run_cdp_command` takes `(method, params)` dicts
+  instead of `cdp.*` objects (the Python `cdp` module has no equivalent), `collect_response` returns a dict (no
+  `.get_decoded_content()`), `Cache` utility methods beyond `put/get/has/hash/delete/clear/set_cache_directory`,
+  `Sitemap`/`Links`/`IPUtils`/`LocalStorage`/`Profiles` helper classes, `create_driver`, `cache_storage`.
+- A scraper that raises prints Rust's `Task failed for input` line and the exception text, not Python's full traceback
+  (the exception itself is re-raised intact when `raise_exception=True`).
+- Python's `soupify` is a thin `BeautifulSoup` wrapper (requires `beautifulsoup4`); parsing in the Rust `Soup` is not exposed.
+- Not run in `cargo test --workspace` (needs an interpreter and maturin): run `pytest crates/gc-py/tests` after `maturin develop`.
+
 ## Phase 9 — server/UI/API — only after the user confirms
